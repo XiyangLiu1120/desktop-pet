@@ -3,66 +3,44 @@
 <head>
 <meta charset="utf-8">
 <title>我和宠物的桌宠</title>
-<meta name="claude:search" content="桌宠制作网页：填好名字，复制提示词去 Gemini 画卡通形象，再把图片放进来。网页自动去背景、找眼睛、对齐，人物会敲键盘、喝奶茶，宠物在旁边玩球、打滚、睡觉。可以试动作，也可以打包下载。画面是暖粉色的办公桌小场景。">
+<meta name="claude:search" content="桌宠制作网页：放一张自己的照片和一张宠物的照片，点一下就自动画成卡通形象，看动画预览，再下载到电脑。画面是暖粉色的小场景，人物敲键盘、喝奶茶，宠物在旁边玩。">
+<meta name="description" content="放两张照片，把你和宠物做成会动的桌宠。">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="band">
-  <h1>把你和宠物做成桌宠</h1>
-  <div class="stage"><canvas id="scene" tabindex="0" role="img" aria-label="人物坐在键盘前上班，宠物在旁边陪着"></canvas></div>
-  <p class="hint" id="hint">敲键盘、动鼠标，人物会跟着动。点一下人物或宠物是摸头，点右键选动作。</p>
-  <div class="play" id="play"></div>
-  <div class="demo" id="demo"></div>
-</header>
 <main>
-  <section class="band" id="names">
-    <h2>第一步：填名字</h2>
-    <div class="fields">
-      <label for="owner">你的名字<input id="owner" maxlength="20" placeholder="小明" autocomplete="off"></label>
-      <label for="pet">宠物名字<input id="pet" maxlength="20" placeholder="小橘" autocomplete="off"></label>
-      <label for="kind">宠物是<select id="kind"><option value="dog">狗</option><option value="cat">猫</option><option value="other">其他动物</option></select></label>
-      <fieldset><legend>衣服颜色</legend><div id="clothes"></div></fieldset>
+  <h1 id="title">把你和宠物做成桌宠</h1>
+  <p class="lead" id="lead">放两张照片，点一下，等两分钟。</p>
+  <div class="stage"><canvas id="scene" tabindex="0" role="img" aria-label="人物坐在键盘前上班，宠物在旁边陪着"></canvas></div>
+
+  <section id="start">
+    <div class="photos">
+      <label class="photo" id="tileMe" for="photoMe"><input type="file" id="photoMe" accept="image/png,image/jpeg,image/webp"><img alt="" hidden><b>你的照片</b><span>一个人，正脸</span></label>
+      <label class="photo" id="tilePet" for="photoPet"><input type="file" id="photoPet" accept="image/png,image/jpeg,image/webp"><img alt="" hidden><b>宠物的照片</b><span>一只，拍到全身</span></label>
     </div>
+    <button class="big" id="go" type="button" disabled>开始制作</button>
   </section>
-  <section class="band alt" id="make">
-    <h2>第二步：用 Gemini 画图</h2>
-    <p>打开 <a href="https://gemini.google.com/app" target="_blank" rel="noopener">Gemini</a>，用你自己的账号，按顺序发下面三段。照片由你直接发给 Gemini，不经过这个网站。照片里如果有别人，请先征得同意。</p>
-    <div class="prompts" id="prompts"></div>
+
+  <section id="busy" hidden>
+    <p class="now" id="now" role="status"></p>
+    <div class="bar"><i id="bar"></i></div>
   </section>
-  <section class="band" id="put">
-    <h2>第三步：把图放进来</h2>
-    <p>头像和坐姿是必需的。其他图每多一张，宠物就多几个动作。图片只在你的浏览器里处理，不会上传。</p>
-    <label class="drop" id="drop" for="files"><input type="file" id="files" multiple accept="image/png,image/jpeg,image/webp,.zip"><strong>选择图片或压缩包</strong><span>也可以直接拖进来。文件名里有动作名就会自动放好。</span></label>
-    <p class="status" id="status" role="status"></p>
-    <div id="tray" class="tray"></div>
-    <div class="slots" id="slots"></div>
+
+  <section id="done" hidden>
+    <button class="big" id="save" type="button">下载到电脑</button>
+    <div class="row"><button type="button" id="redoMe">我不像，重画</button><button type="button" id="redoPet">宠物不像，重画</button><button type="button" id="again">换照片</button></div>
+    <div id="howto" class="howto" hidden></div>
   </section>
-  <section class="band alt" id="take">
-    <h2>第四步：打包下载</h2>
-    <p>压缩包里有去好背景的图片，和一个“打开我的桌宠.html”。双击它，不联网也能看到桌宠。能在桌面上跟着打字的 Mac 和 Windows 软件还没做好，做好后也会用这个压缩包。</p>
-    <div class="row"><button class="big" id="save" type="button">下载我的桌宠</button><button id="clear" type="button">清空图片</button></div>
-    <p class="status" id="saved" role="status"></p>
-  </section>
+
+  <p class="error" id="error" role="alert"></p>
+  <p class="small" id="note"></p>
 </main>
-<footer class="band"><p>人物手臂的画法来自开源项目 <a href="https://github.com/RedIce007/YIERBUBU" target="_blank" rel="noopener">YIERBUBU</a>（MIT 许可）。</p></footer>
-<dialog id="edit" aria-labelledby="editTitle"><form method="dialog">
-  <h2 id="editTitle"></h2><p id="editHelp"></p>
-  <div class="mark"><canvas id="mark"></canvas></div>
-  <div class="tools">
-    <label for="blink"><input type="checkbox" id="blink"> 会眨眼</label>
-    <label for="flip" id="flipRow"><input type="checkbox" id="flip"> 左右翻转</label>
-    <label for="radius">眼睛大小<input type="range" id="radius" min="4" max="100" step="1"></label>
-    <label for="size" id="sizeRow">整只大小<input type="range" id="size" min="60" max="150" step="1"></label>
-  </div>
-  <div class="row"><button class="big" value="ok" id="editOk">用这张</button><button type="button" id="replace">换一张图</button><button type="button" id="remove">删掉</button></div>
-</form></dialog>
-<input type="file" id="one" accept="image/png,image/jpeg,image/webp" hidden>
 <div class="menu" id="menu" role="menu" aria-label="桌宠菜单" hidden></div>
 <div class="menu" id="acts" role="menu" aria-label="动作" hidden></div>
+<script src="config.js"></script>
 <script src="pet.js"></script>
 <script src="cutout.js"></script>
-<script src="zip.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

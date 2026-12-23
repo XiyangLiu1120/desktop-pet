@@ -1,0 +1,24 @@
+{
+  "name": "my-desktop-pet",
+  "productName": "MyDesktopPet",
+  "version": "0.2.0",
+  "description": "我和宠物的桌宠",
+  "author": "XiyangLiu1120",
+  "private": true,
+  "main": "main.js",
+  "dependencies": { "uiohook-napi": "1.5.5" },
+  "devDependencies": { "electron": "45.8.2", "electron-builder": "26.18.0" },
+  "scripts": { "prepare-pet": "node -e \"require('fs').copyFileSync('../pet.js','pet/pet.js')\"" },
+  "build": {
+    "appId": "io.github.xiyangliu1120.desktoppet",
+    "directories": { "output": "out" },
+    "npmRebuild": false,
+    "asarUnpack": ["node_modules/uiohook-napi/**"],
+    "files": ["main.js", "preload.js", "pet/**", "!node_modules/uiohook-napi/{libuiohook,src,build}/**", "!node_modules/uiohook-napi/prebuilds/linux-*/**"],
+    "fileAssociations": [{ "ext": "deskpet", "name": "桌宠形象", "role": "Viewer" }],
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "icon.png" },
+    "nsis": { "oneClick": true, "perMachine": false, "runAfterFinish": true, "shortcutName": "桌宠", "uninstallDisplayName": "桌宠", "artifactName": "desktop-pet-setup.exe" },
+    "mac": { "target": [{ "target": "dmg", "arch": ["universal"] }], "icon": "icon.png", "identity": "-", "hardenedRuntime": false, "gatekeeperAssess": false, "x64ArchFiles": "**/uiohook-napi/prebuilds/**", "extendInfo": { "CFBundleDisplayName": "桌宠", "LSUIElement": true } },
+    "dmg": { "title": "桌宠", "artifactName": "desktop-pet.dmg", "sign": false }
+  }
+}

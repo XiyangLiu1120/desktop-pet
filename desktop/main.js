@@ -1,0 +1,130 @@
+// 桌宠软件的外壳：透明小窗口，把全局键鼠传给画面。画面用网站的 pet.js，形象来自网站下载的 .deskpet 文件。
+// 键鼠只用来做动画：不保存，不联网。
+const { app, BrowserWindow, Menu, dialog, ipcMain, protocol, screen, session, shell, systemPreferences } = require('electron');
+const { uIOhook, UiohookKey } = require('uiohook-napi');
+const path = require('node:path'), fs = require('node:fs');
+const mac = process.platform === 'darwin', WIDTH = 540, HEIGHT = Math.round(WIDTH * 460 / 810);
+const PET = path.join(__dirname, 'pet'), TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8' };
+const SITE = 'https://xiyangliu1120.github.io/desktop-pet/', shot = process.env.PET_SHOT;   // PET_SHOT：自动测试用，截一张图就退出
+
+protocol.registerSchemesAsPrivileged([{ scheme: 'pet', privileges: { standard: true, secure: true } }]);
+app.setPath('userData', path.join(app.getPath('appData'), 'MyDesktopPet'));
+if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
+
+const CODES = new Map();
+const NAMES = { Ctrl: 'ControlLeft', CtrlRight: 'ControlRight', Alt: 'AltLeft', AltRight: 'AltRight', Shift: 'ShiftLeft', ShiftRight: 'ShiftRight', Meta: 'MetaLeft', MetaRight: 'MetaRight' };
+for (const [name, code] of Object.entries(UiohookKey)) if (!CODES.has(code)) CODES.set(code, NAMES[name] || (/^[A-Z]$/.test(name) ? 'Key' + name : /^\d$/.test(name) ? 'Digit' + name : name));
+
+let win, dragFrom = null, over = false, listening = false;
+const send = (...a) => { if (win && !win.isDestroyed()) win.webContents.send(...a); };
+const saved = () => path.join(app.getPath('userData'), 'position.json');
+
+function place() {   // 回到上次的位置；屏幕变了就放回主屏右下角
+  let p; try { p = JSON.parse(fs.readFileSync(saved(), 'utf8')); } catch {}
+  const ok = p && Number.isFinite(p.x) && Number.isFinite(p.y) && screen.getAllDisplays().some(({ workArea: a }) => p.x + WIDTH / 2 > a.x && p.x + WIDTH / 2 < a.x + a.width && p.y + HEIGHT / 2 > a.y && p.y + HEIGHT / 2 < a.y + a.height);
+  const a = screen.getPrimaryDisplay().workArea;
+  return ok ? { x: p.x, y: p.y } : { x: a.x + a.width - WIDTH - 24, y: a.y + a.height - HEIGHT - 8 };
+}
+
+function createWindow() {
+  win = new BrowserWindow({
+    ...place(), width: WIDTH, height: HEIGHT, show: false, frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, resizable: false, maximizable: false, minimizable: false, fullscreenable: false,
+    skipTaskbar: true, alwaysOnTop: true, focusable: false, acceptFirstMouse: true, title: '桌宠', ...(mac ? { type: 'panel' } : {}),
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true, backgroundThrottling: false },
+  });
+  win.setAlwaysOnTop(true, 'floating');
+  if (mac) win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+  win.setIgnoreMouseEvents(true);
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', e => e.preventDefault());
+  win.once('ready-to-show', () => win.showInactive()); win.on('closed', () => { win = null; });
+  win.loadURL('pet://app/index.html');
+}
+
+// 每隔一小会儿看一眼指针：拖动时跟着走，平时判断该不该让鼠标穿过去
+function follow() {
+  if (!win || win.isDestroyed()) return;
+  const c = screen.getCursorScreenPoint();
+  if (dragFrom) { win.setPosition(c.x - dragFrom.x, c.y - dragFrom.y); return; }
+  const b = win.getBounds(), x = c.x - b.x, y = c.y - b.y;
+  if (x >= 0 && y >= 0 && x < b.width && y < b.height) send('probe', x, y); else setOver(false);
+}
+function setOver(on) { if (on === over || dragFrom) return; over = on; win.setIgnoreMouseEvents(!on); }
+ipcMain.on('hit', (_, on) => setOver(!!on));
+ipcMain.on('drag', (_, on) => {
+  if (on) { const c = screen.getCursorScreenPoint(), [x, y] = win.getPosition(); dragFrom = { x: c.x - x, y: c.y - y }; return; }
+  dragFrom = null; const [x, y] = win.getPosition();
+  fs.writeFile(saved(), JSON.stringify({ x, y }), () => {});
+});
+
+/* ---------- 形象文件 ---------- */
+const mineFile = () => path.join(app.getPath('userData'), 'character.deskpet');
+function readPet(file) {   // 只收网站做出来的那种文件：图片必须是内嵌图片
+  try {
+    if (fs.statSync(file).size > 30e6) return null; const text = fs.readFileSync(file, 'utf8'), c = JSON.parse(text), pic = v => typeof v === 'string' && /^data:image\/(webp|png);base64,[A-Za-z0-9+/=]+$/.test(v);
+    return c.format === 1 && pic(c.person?.open) && pic(c.person.none) && pic(c.person.chin) && pic(c.poses?.sit?.open) && pic(c.badge) && Object.values(c.poses).every(p => pic(p.open) && (p.closed == null || pic(p.closed))) ? { c, text } : null;
+  } catch { return null; }
+}
+function newest() {   // 在“下载”里找最新的形象文件
+  try { const d = app.getPath('downloads'); return fs.readdirSync(d).filter(f => /\.deskpet$/i.test(f)).map(f => path.join(d, f)).map(f => [f, fs.statSync(f).mtimeMs]).sort((a, b) => b[1] - a[1])[0]; } catch { return undefined; }
+}
+function use(file) {
+  const p = readPet(file); if (!p) return false; fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(mineFile(), p.text);
+  if (win) win.loadURL('pet://app/index.html'); else if (app.isReady()) createWindow(); if (hello) hello.destroy(); return true;
+}
+let hello = null, asked = process.argv.slice(1).find(a => /\.deskpet$/i.test(a));
+function welcome() {
+  if (hello) { hello.focus(); return; }
+  hello = new BrowserWindow({ width: 480, height: 400, resizable: false, maximizable: false, fullscreenable: false, title: '桌宠', autoHideMenuBar: true, backgroundColor: '#f4b9a7', webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true } });
+  hello.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); hello.webContents.on('will-navigate', e => e.preventDefault());
+  hello.on('closed', () => { hello = null; if (!win) app.quit(); }); hello.loadURL('pet://app/hello.html');
+}
+ipcMain.handle('character', () => readPet(mineFile())?.c || null);
+ipcMain.handle('open-file', (_, f) => use(String(f)));
+ipcMain.handle('pick', async () => { const r = await dialog.showOpenDialog({ title: '选择“我的桌宠.deskpet”', defaultPath: app.getPath('downloads'), filters: [{ name: '桌宠形象', extensions: ['deskpet'] }], properties: ['openFile'] }); return r.canceled ? null : use(r.filePaths[0]); });
+ipcMain.on('site', () => shell.openExternal(SITE));
+app.on('open-file', (e, f) => { e.preventDefault(); if (app.isReady()) use(f); else asked = f; });
+app.on('second-instance', (_, argv) => { const f = argv.find(a => /\.deskpet$/i.test(a)); if (f) use(f); else if (win) win.showInactive(); else hello?.focus(); });
+
+function menuTemplate(groups) {
+  return [
+    ...groups.map(([key, title, list]) => ({ label: String(title), submenu: list.map(([id, name]) => ({ label: String(name), click: () => send('play', String(key), String(id)) })) })),
+    { type: 'separator' },
+    ...(listening || !mac ? [] : [{ label: '允许响应键盘和鼠标…', click: () => shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility') }]),
+    { label: '换一个形象…', click: welcome },
+    { label: '退出', click: () => app.quit() },
+  ];
+}
+ipcMain.on('menu', (_, list) => Menu.buildFromTemplate(menuTemplate(list)).popup({ window: win }));
+
+function listen() {
+  if (listening) return;
+  // 没有“辅助功能”权限时系统不给键鼠事件；先等着，允许之后自动接上
+  if (mac && !systemPreferences.isTrustedAccessibilityClient(false)) { setTimeout(listen, 2000); return; }
+  const held = new Set(); let last = null, dx = 0, dy = 0;
+  uIOhook.on('keydown', e => { const code = CODES.get(e.keycode) || 'Space'; if (held.has(code)) return; held.add(code); send('key', code, true, e.metaKey); });
+  uIOhook.on('keyup', e => { const code = CODES.get(e.keycode) || 'Space'; held.delete(code); if (/^Meta/.test(code)) held.clear(); send('key', code, false, false); });
+  uIOhook.on('mousemove', e => { if (last) { dx += e.x - last.x; dy += e.y - last.y; } last = e; });
+  uIOhook.on('mousedown', () => { if (!over) send('button', true); }); uIOhook.on('mouseup', () => send('button', false));
+  setInterval(() => { if (Math.abs(dx) + Math.abs(dy) >= 2) { if (!dragFrom) send('move', dx, dy); dx = dy = 0; } }, 33);
+  try { uIOhook.start(); listening = true; } catch (e) { console.error('键鼠监听没有启动', e); }
+}
+
+app.whenReady().then(() => {
+  if (mac) app.dock?.hide();
+  session.defaultSession.webRequest.onBeforeRequest((d, done) => done({ cancel: !/^(pet|devtools|data|blob):/.test(d.url) }));   // 不联网
+  protocol.handle('pet', req => {
+    const name = path.basename(new URL(req.url).pathname), type = /^[\w-]+\.(html|js)$/.exec(name);
+    try { return new Response(fs.readFileSync(path.join(PET, type ? name : ''), null), { headers: { 'content-type': TYPES[type[1]] } }); } catch { return new Response('', { status: 404 }); }
+  });
+  if (asked) use(asked);
+  else { const n = newest(); let had = 0; try { had = fs.statSync(mineFile()).mtimeMs; } catch {} if (n && n[1] > had) use(n[0]); }
+  if (!win) { if (readPet(mineFile())) createWindow(); else welcome(); }
+  setInterval(follow, 40);
+  screen.on('display-removed', () => { if (!win) return; const p = place(); win.setPosition(p.x, p.y); });
+  if (mac && !shot) systemPreferences.isTrustedAccessibilityClient(true);   // 第一次打开时系统会弹窗询问
+  listen();
+  if (shot) setTimeout(async () => { const w = win || hello, i = await w.webContents.capturePage(); fs.writeFileSync(shot, i.toPNG()); console.log('SHOT', !!win, listening, i.getSize()); app.quit(); }, 6000);
+});
+app.on('window-all-closed', () => app.quit());
+app.on('will-quit', () => { if (listening) uIOhook.stop(); });

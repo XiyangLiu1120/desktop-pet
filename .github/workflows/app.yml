@@ -1,0 +1,50 @@
+name: 打包桌宠软件
+on:
+  push:
+    branches: [main]
+    paths: ['desktop/**', 'pet.js', '.github/workflows/app.yml']
+  workflow_dispatch:
+concurrency: app
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, name: win, args: --win }
+          - { os: macos-latest, name: mac, args: --mac }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    defaults:
+      run: { shell: bash, working-directory: desktop }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: gh release view app >/dev/null 2>&1 || gh release create app --title "桌宠软件" --notes "自动打包的 Windows 和 Mac 安装包。" || true
+      - name: 打包
+        run: |
+          set -o pipefail
+          { npm install --no-audit --no-fund && npm run prepare-pet && CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder ${{ matrix.args }} --publish never; } 2>&1 | tee ../log-${{ matrix.name }}.txt
+      - name: 装上并截图（Windows）
+        if: matrix.name == 'win'
+        run: |
+          { ./out/desktop-pet-setup.exe //S; sleep 15; exe=$(find "$LOCALAPPDATA/Programs" -iname 'MyDesktopPet.exe' | head -1); echo "exe: $exe"; taskkill //F //IM MyDesktopPet.exe || true
+          PET_SHOT="$(cygpath -w "$PWD/../shot-win.png")" timeout 60 "$exe" "$(cygpath -w "$PWD/test.deskpet")" || echo "exit $?"
+          cp test.deskpet "$USERPROFILE/Downloads/"; rm -rf "$APPDATA/MyDesktopPet"; PET_SHOT="$(cygpath -w "$PWD/../shot-win-downloads.png")" timeout 60 "$exe" || echo "exit $?"; } 2>&1 | tee -a ../log-win.txt
+      - name: 打开并截图（Mac）
+        if: matrix.name == 'mac'
+        run: |
+          { hdiutil attach out/desktop-pet.dmg -mountpoint /tmp/dmg -nobrowse; cp -R /tmp/dmg/*.app /tmp/; app=$(ls -d /tmp/*.app); codesign --verify --deep --strict --verbose=2 "$app"; lipo -archs "$app/Contents/MacOS/"*
+          PET_SHOT="$PWD/../shot-mac.png" "$app/Contents/MacOS/MyDesktopPet" "$PWD/test.deskpet" & p=$!; sleep 25; kill $p 2>/dev/null; } 2>&1 | tee -a ../log-mac.txt || true
+      - name: 发布
+        if: always()
+        working-directory: .
+        run: |
+          for f in desktop/out/desktop-pet-setup.exe desktop/out/desktop-pet.dmg; do [ -f "$f" ] && gh release upload app "$f" --clobber; done
+          gh release view app-test >/dev/null 2>&1 || gh release create app-test --prerelease --title "自动测试记录" --notes "截图和日志。" || true
+          for f in log-*.txt shot-*.png; do [ -f "$f" ] && gh release upload app-test "$f" --clobber; done; true

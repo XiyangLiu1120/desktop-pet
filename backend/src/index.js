@@ -1,0 +1,64 @@
+// 桌宠网站的出图后端（Cloudflare Workers 免费版就够）。
+// 只做三件事：核对邀请暗号、数张数、带上密钥把照片转给 Gemini。照片和结果都不保存、不写日志。
+// 提示词和模型写在网站的 draw.json 里，改它们不用重新部署。
+
+const MODEL = /^gemini-[a-z0-9.-]{3,60}$/;
+const PART = /^[A-Za-z0-9+/]+={0,2}$/;      // 只收 base64，别的字符进不了发给 Gemini 的内容
+const MAX_BODY = 4_000_000, MAX_IMAGES = 3;
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url), origin = request.headers.get('origin') || '', allowed = origin === env.SITE;
+    const headers = { 'access-control-allow-origin': allowed ? origin : env.SITE, 'access-control-expose-headers': 'x-left', 'cache-control': 'no-store', vary: 'origin' };
+    const fail = (status, code) => Response.json({ code }, { status, headers });
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...headers, 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'content-type, x-invite', 'access-control-max-age': '86400' } });
+    if (request.method !== 'POST' || !['/draw', '/check'].includes(url.pathname)) return fail(404, 'nothing-here');
+    if (!allowed) return fail(403, 'origin');
+    if (!env.GEMINI_API_KEY || !env.INVITE_CODE) return fail(503, 'not-ready');
+
+    const counter = env.COUNTER.get(env.COUNTER.idFromName('all')), who = await hash((request.headers.get('cf-connecting-ip') || '?') + env.INVITE_CODE);
+    if (!await same(decode(request.headers.get('x-invite') || ''), env.INVITE_CODE.trim())) return fail(await counter.wrong(who) ? 403 : 429, 'invite');
+    if (url.pathname === '/check') return Response.json({ ok: true }, { headers });
+
+    if (Number(request.headers.get('content-length') || 0) > MAX_BODY) return fail(413, 'too-big');
+    const body = await request.text(); if (body.length > MAX_BODY) return fail(413, 'too-big');
+    const images = body.split('\n'); if (images.length > MAX_IMAGES || !images.every(s => s.length > 100 && PART.test(s))) return fail(400, 'bad-image');
+
+    let settings; try { const r = await fetch(env.SETTINGS_URL, { cf: { cacheTtl: 120, cacheEverything: true } }); if (!r.ok) throw 0; settings = await r.json(); } catch { return fail(503, 'settings'); }
+    const step = url.searchParams.get('step') || '', prompt = Object.hasOwn(settings.prompts, step) ? settings.prompts[step] : null;
+    if (typeof prompt !== 'string' || !MODEL.test(settings.model)) return fail(400, 'step');
+
+    const day = new Date().toISOString().slice(0, 10), left = await counter.take(day, who, Number(env.MAX_PER_DAY), Number(env.MAX_PER_VISITOR));
+    if (left < 0) return fail(429, left === -1 ? 'day-full' : 'visitor-full');
+
+    const json = '{"contents":[{"role":"user","parts":[' + images.map(s => `{"inline_data":{"mime_type":"image/jpeg","data":"${s}"}}`).join(',') + ',' + JSON.stringify({ text: prompt })
+      + ']}],"generationConfig":' + JSON.stringify({ responseModalities: ['TEXT', 'IMAGE'], imageConfig: { aspectRatio: '1:1', imageSize: '1K' } }) + '}';
+    let r; try { r = await fetch(`${env.GEMINI_BASE || 'https://generativelanguage.googleapis.com'}/v1beta/models/${settings.model}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY }, body: json }); } catch { await counter.back(day, who); return fail(502, 'gemini'); }
+    if (r.ok) return new Response(r.body, { headers: { ...headers, 'content-type': 'application/json', 'x-left': String(left) } });
+
+    // 没出图不算张数。原因只写状态和 Google 的错误类别，不写照片内容，也不把细节给访客。
+    await counter.back(day, who); let why = ''; try { why = (await r.json()).error?.status || ''; } catch {}
+    console.error('gemini', r.status, why);
+    return fail(r.status === 429 ? 429 : 502, r.status === 402 ? 'no-credit' : r.status === 429 ? 'busy' : r.status === 400 || r.status === 401 || r.status === 403 || r.status === 404 ? 'setup' : 'gemini');
+  },
+};
+
+const decode = s => { try { return decodeURIComponent(s); } catch { return s; } };
+const digest = s => crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+const hash = async s => [...new Uint8Array(await digest(s))].slice(0, 12).map(b => b.toString(16).padStart(2, '0')).join('');
+async function same(a, b) { const [x, y] = (await Promise.all([digest(a), digest(b)])).map(d => new Uint8Array(d)); let d = 0; for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i]; return d === 0; }
+
+import { DurableObject } from 'cloudflare:workers';
+// 每天出了多少张：总数和每位访客各一个数。访客只存不可还原的摘要，第二天就清掉。
+export class Counter extends DurableObject {
+  constructor(state, env) { super(state, env); this.sql = state.storage.sql; this.sql.exec('CREATE TABLE IF NOT EXISTS n (day TEXT, who TEXT, k INTEGER, PRIMARY KEY (day, who))'); }
+  get(day, who) { return this.sql.exec('SELECT k FROM n WHERE day = ? AND who = ?', day, who).toArray()[0]?.k || 0; }
+  add(day, who, d) { this.sql.exec('INSERT INTO n VALUES (?1, ?2, MAX(0, ?3)) ON CONFLICT (day, who) DO UPDATE SET k = MAX(0, k + ?3)', day, who, d); }
+  take(day, who, maxDay, maxWho) {
+    this.sql.exec('DELETE FROM n WHERE day < ?', day);
+    const a = this.get(day, 'all'), b = this.get(day, who); if (a >= maxDay) return -1; if (b >= maxWho) return -2;
+    this.add(day, 'all', 1); this.add(day, who, 1); return maxWho - b - 1;
+  }
+  back(day, who) { this.add(day, 'all', -1); this.add(day, who, -1); }
+  wrong(who) { const day = new Date().toISOString().slice(0, 10), id = 'x' + who; this.add(day, id, 1); return this.get(day, id) <= 30; }   // 同一个人一天最多猜 30 次暗号
+}
