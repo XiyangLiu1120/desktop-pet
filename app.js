@@ -79,7 +79,7 @@ function show() {
 }
 const ready = () => { $('go').disabled = !(photos.me && photos.pet); };
 function begin() { page('start'); $('title').textContent = '把你和宠物做成桌宠'; $('lead').textContent = '放两张照片，点一下，等两分钟。'; ready(); }
-function finish() { page('done'); $('title').textContent = CONFIG.api ? '做好了！' : '做好后就是这样'; $('lead').textContent = CONFIG.api ? '敲敲键盘，点点它们，看看会怎么动。' : '现在是演示，用的是示例图，还没有画你的照片。'; $('save').disabled = !CONFIG.api; engine.play('boba'); if (art.roll || art.lie) engine.playPet(art.roll ? 'roll' : 'ball'); }
+function finish() { page('done'); $('title').textContent = CONFIG.api ? '做好了！' : '做好后就是这样'; $('lead').textContent = CONFIG.api ? '敲敲键盘，点点它们，看看会怎么动。' : '现在是演示，用的是示例图，还没有画你的照片。软件可以先下载试试。'; engine.play('boba'); if (art.roll || art.lie) engine.playPet(art.roll ? 'roll' : 'ball'); }
 async function take(which, file) {
   if (!file) return; $('error').textContent = ''; const tile = $(which === 'me' ? 'tileMe' : 'tilePet');
   try { photos[which] = shrink(await decode(file), 1024); const i = tile.querySelector('img'); i.src = photos[which].toDataURL('image/jpeg', .8); i.hidden = false; tile.classList.add('has'); store.set('photo-' + which, file); } catch { $('error').textContent = WHY.open; } ready();
@@ -107,8 +107,8 @@ const LOAD = `async c=>{const im=u=>new Promise((ok,no)=>{const i=new Image;i.on
 const offline = data => `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>我和宠物</title><style>${PAGE_CSS}</style></head><body><main><canvas id="scene" tabindex="0" role="img" aria-label="我和宠物"></canvas></main><div class="menu" id="menu" role="menu" hidden></div><div class="menu" id="acts" role="menu" hidden></div><script>${PetEngine.toString().replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--')}\n(${LOAD})(${JSON.stringify(data).replace(/</g, '\\u003c')})</` + `script></body></html>`;
 const system = /Windows/.test(navigator.userAgent) ? 'win' : /Macintosh/.test(navigator.userAgent) && !navigator.maxTouchPoints ? 'mac' : '';
 const STEPS = {
-  win: ['打开刚下载的 <b>桌宠安装.exe</b>。', '如果出现蓝色提示，点“更多信息”，再点“仍要运行”。', '桌宠会自己出现在屏幕右下角。'],
-  mac: ['打开刚下载的 <b>桌宠.dmg</b>，把桌宠拖进“应用程序”，再打开它。', '如果提示打不开：到“系统设置 → 隐私与安全性”，拉到下面点“仍要打开”。', '系统问能不能读取“下载”文件夹、使用“辅助功能”时，都点允许。桌宠会出现在屏幕右下角。'],
+  win: ['打开刚下载的 <b>desktop-pet-setup.exe</b>。', '如果出现蓝色提示，点“更多信息”，再点“仍要运行”。', '桌宠会自己出现在屏幕右下角。'],
+  mac: ['打开刚下载的 <b>desktop-pet.dmg</b>，把里面的图标拖进“应用程序”，再打开它。', '如果提示打不开：到“系统设置 → 隐私与安全性”，拉到下面点“仍要打开”。', '系统问能不能读取“下载”文件夹、使用“辅助功能”时，都点允许。桌宠会出现在屏幕右下角。'],
 };
 async function save(which) {
   const app = CONFIG.apps[which], box = $('howto');
