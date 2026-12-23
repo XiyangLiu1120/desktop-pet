@@ -13,6 +13,7 @@
     "appId": "io.github.xiyangliu1120.desktoppet",
     "directories": { "output": "out" },
     "npmRebuild": false,
+    "publish": null,
     "asarUnpack": ["node_modules/uiohook-napi/**"],
     "files": ["main.js", "preload.js", "pet/**", "!node_modules/uiohook-napi/{libuiohook,src,build}/**", "!node_modules/uiohook-napi/prebuilds/linux-*/**"],
     "fileAssociations": [{ "ext": "deskpet", "name": "桌宠形象", "role": "Viewer" }],

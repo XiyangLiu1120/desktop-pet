@@ -4,7 +4,7 @@ on:
     branches: [main]
     paths: ['desktop/**', 'pet.js', '.github/workflows/app.yml']
   workflow_dispatch:
-concurrency: app
+concurrency: { group: app, cancel-in-progress: true }
 permissions:
   contents: write
 jobs:
