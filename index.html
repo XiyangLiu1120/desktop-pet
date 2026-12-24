@@ -12,7 +12,15 @@
 <main>
   <h1 id="title">把你和宠物做成桌宠</h1>
   <p class="lead" id="lead">放两张照片，点一下，等两分钟。</p>
-  <div class="stage"><canvas id="scene" tabindex="0" role="img" aria-label="人物坐在键盘前上班，宠物在旁边陪着"></canvas></div>
+  <div class="views">
+    <article><canvas id="scene1" tabindex="0" role="img" aria-label="宠物坐在键盘前上班"></canvas>
+      <h2>版本 1</h2><p>宠物自己上班</p>
+      <button class="get" id="get1" type="button" hidden>下载这个</button></article>
+    <article><canvas id="scene2" tabindex="0" role="img" aria-label="人坐在键盘前上班，宠物在旁边陪着"></canvas>
+      <h2>版本 2</h2><p id="who">你上班，宠物陪着</p>
+      <button class="swap" id="swap" type="button">换宠物上班</button>
+      <button class="get" id="get2" type="button" hidden>下载这个</button></article>
+  </div>
 
   <section id="start">
     <div class="photos">
@@ -28,7 +36,6 @@
   </section>
 
   <section id="done" hidden>
-    <button class="big" id="save" type="button">下载到电脑</button>
     <div class="row"><button type="button" id="redoMe">我不像，重画</button><button type="button" id="redoPet">宠物不像，重画</button><button type="button" id="again">换照片</button></div>
     <div id="howto" class="howto" hidden></div>
   </section>
@@ -36,8 +43,10 @@
   <p class="error" id="error" role="alert"></p>
   <p class="small" id="note"></p>
 </main>
-<div class="menu" id="menu" role="menu" aria-label="桌宠菜单" hidden></div>
-<div class="menu" id="acts" role="menu" aria-label="动作" hidden></div>
+<div class="menu" id="menu1" role="menu" aria-label="桌宠菜单" hidden></div>
+<div class="menu" id="acts1" role="menu" aria-label="动作" hidden></div>
+<div class="menu" id="menu2" role="menu" aria-label="桌宠菜单" hidden></div>
+<div class="menu" id="acts2" role="menu" aria-label="动作" hidden></div>
 <script src="config.js"></script>
 <script src="pet.js"></script>
 <script src="cutout.js"></script>

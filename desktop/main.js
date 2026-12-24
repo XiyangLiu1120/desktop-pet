@@ -62,14 +62,14 @@ const mineFile = () => path.join(app.getPath('userData'), 'character.deskpet');
 function readPet(file) {   // 只收网站做出来的那种文件：图片必须是内嵌图片
   try {
     if (fs.statSync(file).size > 30e6) return null; const text = fs.readFileSync(file, 'utf8'), c = JSON.parse(text), pic = v => typeof v === 'string' && /^data:image\/(webp|png);base64,[A-Za-z0-9+/=]+$/.test(v);
-    return c.format === 1 && pic(c.person?.open) && pic(c.person.none) && pic(c.person.chin) && pic(c.poses?.sit?.open) && pic(c.badge) && Object.values(c.poses).every(p => pic(p.open) && (p.closed == null || pic(p.closed))) ? { c, text } : null;
+    return c.format === 1 && pic(c.person?.open) && pic(c.person.none) && pic(c.person.chin) && pic(c.poses?.sit?.open) && pic(c.badge) && (!c.petHead || pic(c.petHead.open) && pic(c.petHead.none) && pic(c.petHead.chin)) && Object.values(c.poses).every(p => pic(p.open) && (p.closed == null || pic(p.closed))) ? { c, text } : null;
   } catch { return null; }
 }
 function newest() {   // 在“下载”里找最新的形象文件
   try { const d = app.getPath('downloads'); return fs.readdirSync(d).filter(f => /\.deskpet$/i.test(f)).map(f => path.join(d, f)).map(f => [f, fs.statSync(f).mtimeMs]).sort((a, b) => b[1] - a[1])[0]; } catch { return undefined; }
 }
 function use(file) {
-  const p = readPet(file); if (!p) return false; fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(mineFile(), p.text);
+  const p = readPet(file); if (!p) return false; fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(mineFile(), p.text); fs.rmSync(modeFile(), { force: true });
   if (win) win.loadURL('pet://app/index.html'); else if (app.isReady()) createWindow(); if (hello) hello.destroy(); return true;
 }
 let hello = null, asked = process.argv.slice(1).find(a => /\.deskpet$/i.test(a));
@@ -79,23 +79,27 @@ function welcome() {
   hello.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); hello.webContents.on('will-navigate', e => e.preventDefault());
   hello.on('closed', () => { hello = null; if (!win) app.quit(); }); hello.loadURL('pet://app/hello.html');
 }
-ipcMain.handle('character', () => readPet(mineFile())?.c || null);
+// 谁上班：先按下载时选的，之后记住在右键菜单里换过的
+const modeFile = () => path.join(app.getPath('userData'), 'mode');
+ipcMain.handle('character', () => { const c = readPet(mineFile())?.c; if (!c) return null; let m; try { m = fs.readFileSync(modeFile(), 'utf8'); } catch {} return { ...c, mode: m === 'pet' || m === 'both' ? m : c.mode }; });
+function setMode(m) { fs.writeFile(modeFile(), m, () => {}); send('mode', m); }
 ipcMain.handle('open-file', (_, f) => use(String(f)));
-ipcMain.handle('pick', async () => { const r = await dialog.showOpenDialog({ title: '选择“我的桌宠.deskpet”', defaultPath: app.getPath('downloads'), filters: [{ name: '桌宠形象', extensions: ['deskpet'] }], properties: ['openFile'] }); return r.canceled ? null : use(r.filePaths[0]); });
+ipcMain.handle('pick', async () => { const r = await dialog.showOpenDialog({ title: '选择“my-pet.deskpet”', defaultPath: app.getPath('downloads'), filters: [{ name: '桌宠形象', extensions: ['deskpet'] }], properties: ['openFile'] }); return r.canceled ? null : use(r.filePaths[0]); });
 ipcMain.on('site', () => shell.openExternal(SITE));
 app.on('open-file', (e, f) => { e.preventDefault(); if (app.isReady()) use(f); else asked = f; });
 app.on('second-instance', (_, argv) => { const f = argv.find(a => /\.deskpet$/i.test(a)); if (f) use(f); else if (win) win.showInactive(); else hello?.focus(); });
 
-function menuTemplate(groups) {
+function menuTemplate(groups, mode) {
   return [
     ...groups.map(([key, title, list]) => ({ label: String(title), submenu: list.map(([id, name]) => ({ label: String(name), click: () => send('play', String(key), String(id)) })) })),
     { type: 'separator' },
+    ...(mode ? [{ label: mode === 'pet' ? '换我上班，宠物陪着' : '换宠物上班', click: () => setMode(mode === 'pet' ? 'both' : 'pet') }] : []),
     ...(listening || !mac ? [] : [{ label: '允许响应键盘和鼠标…', click: () => shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility') }]),
     { label: '换一个形象…', click: welcome },
     { label: '退出', click: () => app.quit() },
   ];
 }
-ipcMain.on('menu', (_, list) => Menu.buildFromTemplate(menuTemplate(list)).popup({ window: win }));
+ipcMain.on('menu', (_, list, mode) => Menu.buildFromTemplate(menuTemplate(list, mode)).popup({ window: win }));
 
 function listen() {
   if (listening) return;

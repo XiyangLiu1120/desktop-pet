@@ -347,7 +347,9 @@ const hold = (t, D, a, b) => seg(t, a, b) * (1 - seg(t, D - b, D - a));   // 进
 
 /* ---------- 角色 ---------- */
 // 人物由上传的头像和标出的眼睛、嘴算出来，见 load()
-const BASE = { k: .37, neckY: 219, s: 1.72, neck: [107, 140], fur: false, raise: 8 };
+const BASE = { k: .37, neckY: 219, s: 1.72, neck: [107, 140], fur: false, raise: 8 }, FUR = { k: .37, neckY: 262, s: 1.72, neck: [98, 126], fur: true };
+// mode：'both' 是人上班、宠物陪着；'pet' 是宠物自己上班。OFF 把宠物自己上班的画面挪到正中间
+let mode = 'both', given = null, OFF = 0;
 let rig, art, badge = null, me = '我';
 // 嘴在画面上的位置，跟着头一起移动和倾斜，贴着嘴的道具就不会错开
 function mouthAt() {
@@ -374,7 +376,7 @@ const label = k => /^(Key|Digit)/.test(k.code) ? k.code.at(-1) : '';
 function face(r, base, open, bend, half) {
   const c = document.createElement('canvas'); c.width = base.width; c.height = base.height;
   const x = c.getContext('2d'); x.drawImage(base, 0, 0);
-  x.strokeStyle = INK; x.lineWidth = r.eyeLine; x.lineCap = 'round';
+  x.strokeStyle = r.lid || INK; x.lineWidth = r.eyeLine; x.lineCap = 'round';
   for (const [ex, ey] of r.eyes) {
     if (half) {
       const w = r.eyeR * 1.4, y = ey - r.eyeR * .1, lid = () => { x.moveTo(ex - w, y + 3); x.quadraticCurveTo(ex, y - r.eyeR * .5, ex + w, y + 3); };
@@ -385,14 +387,14 @@ function face(r, base, open, bend, half) {
   return c;
 }
 // 头像上的坐标都按 cutout.js 统一后的大小：下巴在 y=652 附近，两眼相距约 255
-function loadPerson(p, look) {
+function loadPerson(p, look, fur) {
   const q = p.r, [l, r] = p.eyes, m = p.mouth;
-  rig = { ...BASE, name: look.owner, pivot: p.pivot, eyes: p.eyes, eyeR: q * .8, eyeLine: 10, mouth: { x: m[0], y: m[1], w: 40, cat: false, line: 8, ink: p.lip }, balls: [[...l, q * 1.08], [...r, q * 1.08]], chin: p.chinAt, skin: p.skin, ...look.clothes };
+  rig = { ...(fur ? FUR : BASE), name: fur ? look.pet : look.owner, lid: p.ink, pivot: p.pivot, eyes: p.eyes, eyeR: q * .8, eyeLine: 10, mouth: { x: m[0], y: m[1], w: fur ? 44 : 40, cat: !!fur, line: 8, ink: p.lip }, balls: [[...l, q * 1.08], [...r, q * 1.08]], chin: p.chinAt, skin: p.skin, ...look.clothes, ...(fur ? { cloth: p.skin, shade: p.shadow, collar: look.clothes.cloth } : {}) };
   const sheet = () => { const c = document.createElement('canvas'); c.width = p.open.width; c.height = p.open.height; return c; }, open = p.open, none = p.none, b = rig.eyeR * .36;
   art = { open, none, chin: p.chin, blink: p.blink, closed: face(rig, none, open, b), happy: face(rig, none, open, -b * 1.4) };
   if (!p.blink) art.closed = art.happy = open;
   art.balls = rig.balls.map(([x, y, q]) => { const c = sheet(), k = c.getContext('2d'), f = k.createRadialGradient(x, y, q - 4, x, y, q + 1); f.addColorStop(0, '#000'); f.addColorStop(1, '#0000'); k.fillStyle = f; k.fillRect(x - q - 2, y - q - 2, q * 2 + 4, q * 2 + 4); k.globalCompositeOperation = 'source-in'; k.drawImage(open, 0, 0); return c; });
-  art.buf = sheet();
+  art.buf = sheet(); if (fur && look.poses.sleep) art.sleep = look.poses.sleep.open;
 }
 
 /* ---------- 画法 ---------- */
@@ -482,7 +484,11 @@ function drawShirt() {
   });
 }
 function drawScarf() {
-  if (art.scarf) { const k = rig.k * .7; placed(CX + body.x, rig.neckY + body.y, body.a, 1, () => g.drawImage(art.scarf, -191 * k, -30, 392 * k, 274 * k)); }
+  if (rig.collar) placed(CX + body.x, rig.neckY + body.y, body.a, 1, () => {   // 项圈和铃铛
+    const band = () => { g.beginPath(); g.moveTo(-54, -10); g.quadraticCurveTo(0, 24, 54, -10); }; g.lineCap = 'round'; band(); g.lineWidth = 17; g.strokeStyle = INK; g.stroke(); band(); g.lineWidth = 10.5; g.strokeStyle = rig.collar; g.stroke();
+    shape('#f1c65b', () => g.arc(0, 19, 9, 0, 7), 3); line(2.4, INK, [0, 20], [0, 25]);
+  });
+  else if (art.scarf) { const k = rig.k * .7; placed(CX + body.x, rig.neckY + body.y, body.a, 1, () => g.drawImage(art.scarf, -191 * k, -30, 392 * k, 274 * k)); }
 }
 function drawTail() {
   if (art.tail) placed(CX + 92 + body.x, KB + 14, .62 + Math.sin(tailPhase) * tailAmp, 1, () => g.drawImage(art.tail, -18, -84, 59, 93));
@@ -559,7 +565,6 @@ function drawFold(f) {
 }
 // 蜷着睡：按全身图的画法补出蜷起来的身子。先画身子，再画头，最后画垫在下巴下的前爪和绕到身前的尾巴。
 // 坐标是椅子还在原位时的画面坐标，椅面在 y=330 左右。
-const COATED = '#fdf4e8', TAN = '#a98672', SHADE = '#ecdacb';
 function fluff(pts, bulge, on) {   // 一串点之间用往外鼓的小弧连起来，就是卷毛的轮廓；点按顺时针排
   if (!on) g.moveTo(...pts[0]);
   for (let i = 1; i < pts.length; i++) {
@@ -573,28 +578,28 @@ const COAT = [[222, 330], [214, 306], [214, 280], [228, 256], [252, 238], [284, 
 const TAIL = [[446, 292], [458, 314], [456, 338], [440, 357], [414, 367], [384, 369], [354, 364], [330, 352]];
 function drawNest() {
   const coat = () => { fluff(COAT, .26); g.quadraticCurveTo(320, 362, 222, 330); g.closePath(); };
-  shape(COATED, coat, 0);
-  g.save(); g.beginPath(); coat(); g.clip(); g.fillStyle = SHADE;
+  shape(rig.cloth, coat, 0);
+  g.save(); g.beginPath(); coat(); g.clip(); g.fillStyle = rig.shade;
   g.beginPath(); g.moveTo(470, 270); g.quadraticCurveTo(436, 336, 330, 340); g.lineTo(330, 390); g.lineTo(470, 390); g.closePath(); g.fill();
   g.restore();
   g.beginPath(); coat(); g.lineWidth = 3.8; g.strokeStyle = INK; g.stroke();
   // 后腿和背上的毛
-  strokes(2.6, TAN, [[[374, 300], [378, 270], [408, 272]], [[374, 300], [368, 318], [376, 334]], [[330, 240], [340, 236], [346, 244]], [[352, 246], [362, 243], [367, 252]], [[396, 256], [405, 258], [407, 267]]]);
+  strokes(2.6, '#8a6552', [[[374, 300], [378, 270], [408, 272]], [[374, 300], [368, 318], [376, 334]], [[330, 240], [340, 236], [346, 244]], [[352, 246], [362, 243], [367, 252]], [[396, 256], [405, 258], [407, 267]]]);
 }
 function drawPaws() {
   // 前爪收在下巴下面，只露出两个爪尖
   for (const [x, y] of [[232, 350], [276, 353]]) {
-    shape(COATED, () => g.ellipse(x, y, 23, 13, .04, 0, 7), 3.6);
+    shape(rig.cloth, () => g.ellipse(x, y, 23, 13, .04, 0, 7), 3.6);
     strokes(2.4, '#7b5546', [[[x - 7, y + 3], [x - 8, y + 7], [x - 6, y + 11]], [[x + 6, y + 3], [x + 5, y + 7], [x + 7, y + 11]]]);
   }
 }
 function drawWrap(sway) {   // 尾巴从身后绕到身前，尾巴尖搭在脸旁边
   g.save(); g.translate(446, 320); g.rotate(sway); g.translate(-446, -320);
   const tail = () => { fluff(TAIL, .24); g.bezierCurveTo(322, 340, 334, 326, 350, 331); fluff([[350, 331], [376, 335], [400, 328], [417, 312], [446, 292]], .2, true); g.closePath(); };
-  shape(COATED, tail, 0);
-  g.save(); g.beginPath(); tail(); g.clip(); g.fillStyle = SHADE; g.beginPath(); g.moveTo(470, 320); g.quadraticCurveTo(440, 356, 372, 354); g.quadraticCurveTo(350, 352, 324, 346); g.lineTo(324, 390); g.lineTo(480, 390); g.closePath(); g.fill(); g.restore();
+  shape(rig.cloth, tail, 0);
+  g.save(); g.beginPath(); tail(); g.clip(); g.fillStyle = rig.shade; g.beginPath(); g.moveTo(470, 320); g.quadraticCurveTo(440, 356, 372, 354); g.quadraticCurveTo(350, 352, 324, 346); g.lineTo(324, 390); g.lineTo(480, 390); g.closePath(); g.fill(); g.restore();
   g.beginPath(); tail(); g.lineWidth = 3.8; g.strokeStyle = INK; g.stroke();
-  strokes(2.4, TAN, [[[352, 346], [366, 353], [382, 351]], [[396, 352], [412, 351], [422, 341]], [[432, 334], [441, 325], [441, 313]]]);
+  strokes(2.4, '#8a6552', [[[352, 346], [366, 353], [382, 351]], [[396, 352], [412, 351], [422, 341]], [[432, 334], [441, 325], [441, 313]]]);
   g.restore();
 }
 // 嘴由程序画：wide 是嘴的宽度，open 是下巴张开的程度，shift 是咀嚼时的左右错动。
@@ -908,7 +913,7 @@ function drawPose(id, h, eyes, sx, sy, breathe) {
   g.save(); g.scale(sx, sy); g.imageSmoothingQuality = 'high'; g.drawImage(c, (-p.w / 2 - o) * p.k, (-p.h - o) * p.k + 3, (p.w + 2 * o) * p.k, (p.h + 2 * o) * p.k); g.restore();
 }
 function drawPet(t, dt) {
-  const d = pet; if (!d.poses.sit) return;
+  const d = pet; if (mode === 'pet' || !d.poses.sit) return;
   const s = dt / 1000, to = (v, goal, r) => (v || 0) + (goal - (v || 0)) * (1 - Math.exp(-r * s)), m = calm.matches ? 0 : 1;
   if (d.act) {
     d.act.el += dt * (d.act.quit ? 1.6 : 1); const A = d.list[d.act.id], dozing = d.act.id === nap4() && !d.act.manual && !d.act.quit;
@@ -953,9 +958,14 @@ function drawNap(skull, breathe) {
   g.translate(x, mix(330, 250, back)); g.scale(s, s); g.translate(-x, -330);
   drawChair(body.x * .58 * (1 - down)); drawSeat();
   if (down < 1) { g.save(); g.translate(0, 110 * down); drawTail(); g.restore(); drawBody(); drawScarf(); }
+  if (art.sleep) {   // 用它自己睡觉的那张图：坐着的先沉到键盘后面，睡着的再升上来
+    const i = art.sleep, w = Math.min(268, 190 * i.width / i.height), h = w * i.height / i.width, rise = 1 - seg(nap, .3, .62);
+    if (rise < 1) { g.save(); g.translate(CX + 14, 352 + rise * 260); g.scale(1, 1 + breathe * .012); g.imageSmoothingQuality = 'high'; g.drawImage(i, -w / 2, -h, w, h); g.restore(); }
+    if (nap < .5) drawHead({ ...skull, dx: head.dx * .4, dy: skull.dy + 330 * seg(nap, .1, .5), size: 1 }); g.restore(); return;
+  }
   const curled = f => { g.save(); g.translate(0, up + 350); g.scale(1, 1 + breathe * .012); g.translate(0, -350); f(); g.restore(); };
   curled(drawNest);
-  if (down > .5) curled(() => placed(312, 302, -.5, .7, () => g.drawImage(art.scarf, -92, -30, 184, 129)));
+  if (art.scarf && down > .5) curled(() => placed(312, 302, -.5, .7, () => g.drawImage(art.scarf, -92, -30, 184, 129)));
   curled(drawPaws); drawHead(skull); curled(() => drawWrap(Math.sin(tailPhase) * .012));
   g.restore();
 }
@@ -1037,7 +1047,7 @@ function step(t, dt) {
   head.eyes = joy > .05 ? 'happy' : p.eyes && p.eyes !== 'open' ? p.eyes : blink ? 'closed' : 'open';
   const glad = joy > .05 || head.eyes === 'happy'; tailAmp = to(tailAmp, glad ? .24 : .1, 6); tailPhase += s * (glad ? 16 : act && act.id === 'sleep' ? 1 : 4 + speed * 8) * m;
 
-  g.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0); g.clearRect(0, 0, W, H); g.translate(0, TOP); g.lineJoin = 'round';
+  g.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0); g.clearRect(0, 0, W, H); g.translate(OFF, TOP); g.lineJoin = 'round';
   // 从后到前：椅子、尾巴、身体和肩膀、领巾、键盘鼠标、头、道具、爪子。伸懒腰和趴下时，爪子在头后面。
   const reachers = layer => {
     g.save(); g.beginPath(); g.rect(-60, -100, W + 120, 100 + KB - 1.5); g.clip();
@@ -1077,8 +1087,8 @@ function moveMouse(dx, dy) {
 }
 const clickMouse = () => { mouse.hold = true; mouse.until = now + 500; wake(); };
 function tap(clientX, clientY) {   // 点到宠物或自己是摸一下，点到键帽是按键
-  const r = cv.getBoundingClientRect(), x = (clientX - r.left) / r.width * W, y = (clientY - r.top) / r.height * H - TOP;
-  if (Math.abs(x - DOG_X) < 110 && y > DOG_Y - 225 && y < DOG_Y + 8) { petPet(); return true; }
+  const r = cv.getBoundingClientRect(), x = (clientX - r.left) / r.width * W - OFF, y = (clientY - r.top) / r.height * H - TOP;
+  if (mode === 'both' && Math.abs(x - DOG_X) < 110 && y > DOG_Y - 225 && y < DOG_Y + 8) { petPet(); return true; }
   if (Math.abs(x - CX) < 120 && y > rig.neckY + head.dy - 207 && y < Math.min(KB, rig.neckY + head.dy)) { wake(); joy = 1; return true; }
   for (const k of keys.values()) { const a = at(k.u, k.v), b = at(k.u + k.w, k.v + 1); if (x >= a.x && x < b.x && y >= a.y - 4 && y < b.y - 4) { press(k.code, false); return true; } }
   return false;
@@ -1090,6 +1100,7 @@ if (host) {
   host.on('move', moveMouse);
   host.on('button', down => { if (down) clickMouse(); else mouse.hold = false; });
   host.on('release', release);
+  host.on('mode', m => setMode(m));
   host.on('play', (key, id) => (key === 'pet' ? setPet : setAct)(id, true));
   // 透明的地方让鼠标穿过去，所以外壳会来问指针下面有没有画面
   host.on('probe', (x, y) => { const r = cv.getBoundingClientRect(), q = cv.width / r.width; host.hit(cv.getContext('2d').getImageData(Math.round((x - r.left) * q), Math.round((y - r.top) * q), 1, 1).data[3] > 25); });
@@ -1116,7 +1127,7 @@ let GROUPS = [];
 const item = (text, box) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'menuitem'); b.append(Object.assign(document.createElement('span'), { textContent: text })); box.append(b); return b; };
 let more = null;
 function buildMenu() {
-  menu.replaceChildren(); GROUPS = [['me', me + '的动作', ACTIONS, id => setAct(id, true)]]; if (pet.name) GROUPS.push(['pet', pet.name + '的动作', pet.list, id => setPet(id, true)]);
+  menu.replaceChildren(); GROUPS = [['me', me + '的动作', ACTIONS, id => setAct(id, true)]]; if (mode === 'both' && pet.name) GROUPS.push(['pet', pet.name + '的动作', pet.list, id => setPet(id, true)]);
   for (const [key, title, list, play] of GROUPS) {
     const b = item(title, menu), arrow = document.createElement('span'); arrow.textContent = '▸'; arrow.setAttribute('aria-hidden', 'true'); b.append(arrow);
     b.dataset.group = key; b.setAttribute('aria-haspopup', 'menu'); b.setAttribute('aria-expanded', 'false');
@@ -1140,7 +1151,7 @@ function openActs(top, title, list, play) {   // 右边放不下就往左边展�
 }
 (page ? document : cv).addEventListener('contextmenu', e => {
   e.preventDefault(); if (e.target.closest('.menu')) return;
-  if (host) { host.menu(GROUPS.map(([key, title, list]) => [key, title, Object.entries(list).map(([id, a]) => [id, a.name])])); return; }   // 桌面版用系统菜单，不受小窗口大小限制
+  if (host) { host.menu(GROUPS.map(([key, title, list]) => [key, title, Object.entries(list).map(([id, a]) => [id, a.name])]), given.petHead ? mode : ''); return; }   // 桌面版用系统菜单，不受小窗口大小限制
   const r = cv.getBoundingClientRect(), key = !e.clientX && !e.clientY;
   openMenu(key ? r.left + r.width / 2 : e.clientX, key ? r.top + r.height / 2 : e.clientY); if (key) menu.firstChild.focus();
 });
@@ -1158,10 +1169,17 @@ addEventListener('keydown', e => {   // 菜单开着时，按键归菜单
   e.preventDefault(); e.stopImmediatePropagation();
 }, true);
 
+// 切换谁上班。没有宠物头像的旧文件只能是 both
+function setMode(m) {
+  mode = m === 'pet' && given.petHead ? 'pet' : 'both'; OFF = mode === 'pet' ? W / 2 - CX : 0; act = null; fold = nap = 0; for (const h of [hands.L, hands.R]) h.u = h.x = h.y = 0;
+  me = mode === 'pet' ? given.pet || '宠物' : given.owner || '我'; loadPerson(mode === 'pet' ? given.petHead : given.person, given, mode === 'pet'); buildMenu(); closeMenu(); wake();
+}
+
 // character = { owner, pet, kind, clothes, person, poses }，图片已经是画布或图片对象
 return {
   cv, step, ACTIONS, pet, hands,
-  load(c) { me = c.owner || '我'; loadPerson(c.person, c); loadPet(c); badge = c.badge || null; buildMenu(); now = performance.now(); wake(); run(); },
+  load(c, m) { given = c; loadPet(c); badge = c.badge || null; now = performance.now(); setMode(m || c.mode || 'both'); run(); },
+  setMode, get mode() { return mode; },
   play: id => setAct(id, true), playPet: id => setPet(id, true), petPet,
   reset: () => { act = null; wake(); pet.act = null; pet.then = null; pet.next = 1e12; },
 };

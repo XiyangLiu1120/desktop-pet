@@ -3,8 +3,8 @@
 const $ = id => document.getElementById(id), el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const CONFIG = window.PET_CONFIG, POSES = ['lie', 'sleep', 'play', 'scratch', 'roll'], CLOTHES = { cloth: '#86aede', shade: '#6d96c9', trim: '#fff3df' };
 const wait = ms => new Promise(r => setTimeout(r, ms)), oops = code => Object.assign(new Error(code), { code });
-const engine = PetEngine({ cv: $('scene'), menu: $('menu'), acts: $('acts') });
-const DEMO = { me: 'demo/me.webp', sit: 'demo/cat-sit.webp', lie: 'demo/cat-lie.webp', sleep: 'demo/cat-sleep.webp' };
+const [one, two] = [1, 2].map(n => PetEngine({ cv: $('scene' + n), menu: $('menu' + n), acts: $('acts' + n) }));   // 版本 1 和版本 2 的预览
+const DEMO = { me: 'demo/me.webp', face: 'demo/cat-face.webp', sit: 'demo/cat-sit.webp', lie: 'demo/cat-lie.webp', sleep: 'demo/cat-sleep.webp', play: 'demo/cat-play.webp', scratch: 'demo/cat-scratch.webp', roll: 'demo/cat-roll.webp' };
 let photos = {}, art = {}, kind = 'other', demo = null, character = null, run = 0;      // photos：原照片（画布）；art[id] = { src, made }
 
 /* ---------- 只存在访问者自己的浏览器里，刷新后不用重画 ---------- */
@@ -21,9 +21,9 @@ async function decode(src) { const u = typeof src === 'string' ? src : URL.creat
 function shrink(img, max) { const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height, k = Math.min(1, max / Math.max(w, h)), c = el('canvas', { width: Math.round(w * k), height: Math.round(h * k) }), x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height); return c; }
 const base64 = c => c.toDataURL('image/jpeg', .9).split(',')[1];
 function build(id, img) {   // 抠图、找眼睛和嘴、对齐
-  const cut = Cutout.cut(img), found = id === 'sleep' ? null : Cutout.findEyes(cut.img, id === 'me'), m = { ...(found || Cutout.guess(cut.img, id)), blink: !!found, flip: false, size: 1 };
+  const cut = Cutout.cut(img), found = id === 'sleep' ? null : Cutout.findEyes(cut.img, id === 'me'), m = { ...(found || Cutout.guess(cut.img, id === 'face' ? 'me' : id)), blink: !!found, flip: false, size: 1 };
   if (id === 'me') { const q = Cutout.findMouth(cut.img, m.eyes); Object.assign(m, { mouth: q.at, mouthW: q.w, mouthH: q.h }); }
-  return { made: id === 'me' ? Cutout.person(cut, m) : Cutout.pose(cut, m, id), sure: !!found || id === 'sleep' };
+  return { made: id === 'me' ? Cutout.person(cut, m) : id === 'face' ? Cutout.person(cut, m, true) : Cutout.pose(cut, m, id), sure: !!found || id === 'sleep' };
 }
 
 /* ---------- 出图 ---------- */
@@ -54,32 +54,37 @@ const WHY = {
   setup: '出图服务出了问题，请告诉发给你链接的朋友。', 'not-ready': '出图服务还没准备好，请过一会儿再来。',
 };
 const progress = (text, part) => { $('now').textContent = text; $('bar').style.width = part * 100 + '%'; };
-const page = name => { for (const s of ['start', 'busy', 'done']) $(s).hidden = s !== name; };
+const page = name => { for (const s of ['start', 'busy', 'done']) $(s).hidden = s !== name; $('get1').hidden = $('get2').hidden = name !== 'done'; };
 async function make(what) {   // what：'all' | 'me' | 'pet'
-  const mine = ++run, old = { ...art }, live = () => mine === run; $('error').textContent = ''; $('howto').hidden = true; page('busy'); $('lead').textContent = '别关这个页面，画好会自动出现。';
+  const mine = ++run, old = { ...art }, live = () => mine === run; $('error').textContent = ''; $('howto').hidden = true; page('busy'); $('lead').textContent = CONFIG.api ? '别关这个页面，画好会自动出现。' : '演示一下制作过程，很快就好。';
   try {
     if (what !== 'pet') { progress('正在画你……', .06); const a = await draw('me', [photos.me]); if (!live()) return; art.me = a; show(); }
     if (what !== 'me') {
       progress('正在画宠物……', .3); const a = await draw('sit', [photos.pet, shrink(art.me.img, 768)]); if (!live()) return; art = { me: art.me, sit: a }; kind = a.word || 'other'; show();
-      let n = 0; progress('正在教它做动作……', .5); const ref = shrink(a.img, 1024);
-      await Promise.all(POSES.map(async id => { try { const p = await draw(id, [ref]); if (live()) art[id] = p; } catch (e) { if (e.code !== 'skip') console.warn(id, e.code || e); } if (live()) progress('正在教它做动作……', .5 + ++n * .1); }));
+      progress('正在给宠物安排工位……', .45); const ref = shrink(a.img, 1024), f = await draw('face', [ref]); if (!live()) return; art.face = f; show();
+      let n = 0; progress('正在教它做动作……', .55);
+      await Promise.all(POSES.map(async id => { try { const p = await draw(id, [ref]); if (live()) art[id] = p; } catch (e) { if (e.code !== 'skip') console.warn(id, e.code || e); } if (live()) progress('正在教它做动作……', .55 + ++n * .09); }));
     }
     if (!live()) return; show(); finish();
     await store.set('art', { kind, src: Object.fromEntries(Object.entries(art).map(([k, v]) => [k, v.src])) });
   } catch (e) {
     if (!live()) return; if (!e.code) console.error(e); $('error').textContent = WHY[e.code] || '出了点问题，请再点一次。';
-    if (what !== 'all' && old.sit) { art = old; show(); finish(); } else { art = {}; show(); begin(); }
+    if (what !== 'all' && old.face) { art = old; show(); finish(); } else { art = {}; show(); begin(); }
   }
 }
 
 /* ---------- 画面 ---------- */
 function show() {
-  if (!demo && !(art.me && art.sit)) return; const poses = art.sit ? Object.fromEntries(['sit', ...POSES].filter(id => art[id]).map(id => [id, art[id].made])) : demo.poses;
-  character = { owner: '我', pet: '宠物', kind: art.sit ? kind : 'cat', clothes: CLOTHES, person: art.me?.made || demo.person, poses, badge: Cutout.badge(poses.sit) }; engine.load(character);
+  const mine = art.sit && art.face; if (!demo && !(art.me && mine)) return; const poses = mine ? Object.fromEntries(['sit', ...POSES].filter(id => art[id]).map(id => [id, art[id].made])) : demo.poses;
+  character = { owner: '我', pet: '宠物', kind: mine ? kind : 'cat', clothes: CLOTHES, person: art.me?.made || demo.person, petHead: mine ? art.face.made : demo.petHead, poses, badge: Cutout.badge(poses.sit) }; one.load(character, 'pet'); two.load(character, two.mode); side();
 }
+function side() {   // 版本 2 里换谁上班
+  const pet = two.mode === 'pet'; $('who').textContent = pet ? '宠物上班，你休息' : '你上班，宠物陪着'; $('swap').textContent = pet ? '换我上班' : '换宠物上班';
+}
+$('swap').onclick = () => { two.setMode(two.mode === 'pet' ? 'both' : 'pet'); side(); two.play(two.mode === 'pet' ? 'eat' : 'boba'); };
 const ready = () => { $('go').disabled = !(photos.me && photos.pet); };
-function begin() { page('start'); $('title').textContent = '把你和宠物做成桌宠'; $('lead').textContent = '放两张照片，点一下，等两分钟。'; ready(); }
-function finish() { page('done'); $('title').textContent = CONFIG.api ? '做好了！' : '做好后就是这样'; $('lead').textContent = CONFIG.api ? '敲敲键盘，点点它们，看看会怎么动。' : '现在是演示，用的是示例图，还没有画你的照片。软件可以先下载试试。'; engine.play('boba'); if (art.roll || art.lie) engine.playPet(art.roll ? 'roll' : 'ball'); }
+function begin() { page('start'); $('title').textContent = '把你和宠物做成桌宠'; $('lead').textContent = CONFIG.api ? '放两张照片，点一下，等两分钟。' : '放两张照片，点一下。现在是演示版，出来的是示例形象。'; ready(); }
+function finish() { page('done'); $('redoMe').hidden = $('redoPet').hidden = !CONFIG.api; $('title').textContent = CONFIG.api ? '做好了！' : '做好后就是这样'; $('lead').textContent = CONFIG.api ? '挑一个喜欢的下载。装好后还能随时换谁上班。' : '这是示例形象，还不是你的照片。挑一个下载试试，装好后还能随时换谁上班。'; two.setMode('both'); side(); one.play('water'); two.play('boba'); if (art.roll || art.lie) two.playPet(art.roll ? 'roll' : 'ball'); }
 async function take(which, file) {
   if (!file) return; $('error').textContent = ''; const tile = $(which === 'me' ? 'tileMe' : 'tilePet');
   try { photos[which] = shrink(await decode(file), 1024); const i = tile.querySelector('img'); i.src = photos[which].toDataURL('image/jpeg', .8); i.hidden = false; tile.classList.add('has'); store.set('photo-' + which, file); } catch { $('error').textContent = WHY.open; } ready();
@@ -94,47 +99,48 @@ $('again').onclick = () => { run++; art = {}; photos = {}; store.clear(); for (c
 
 /* ---------- 下载 ---------- */
 const url = c => c.toDataURL('image/webp', .92);
-function bundle() {   // 角色文件：画好的图和位置，都在一个 JSON 里
+function bundle(mode) {   // 角色文件：画好的图和位置，都在一个 JSON 里
   const pics = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v instanceof HTMLCanvasElement ? url(v) : v]));
-  return { format: 1, ...character, person: pics(character.person), poses: Object.fromEntries(Object.entries(character.poses).map(([k, v]) => [k, pics(v)])), badge: url(character.badge) };
+  return { format: 1, ...character, mode, person: pics(character.person), petHead: pics(character.petHead), poses: Object.fromEntries(Object.entries(character.poses).map(([k, v]) => [k, pics(v)])), badge: url(character.badge) };
 }
 async function give(blob, filename) {
   if (window.claude?.use) { const d = await window.claude.use('downloads'); if (!d) throw oops('download'); return d.save({ filename, data: blob }); }
   const a = el('a', { href: URL.createObjectURL(blob), download: filename }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 const PAGE_CSS = ':root{color-scheme:light dark;--bg:light-dark(#f4b9a7,#3b2029);--ink:light-dark(#3b2016,#ffe9dc);--menu:light-dark(#fff6ee,#4a2a34);--edge:light-dark(#d79a86,#7d5260);--on:light-dark(#f7cfc0,#6d404d)}*{box-sizing:border-box}html,body{height:100%}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.3 "PingFang SC","Microsoft YaHei",system-ui,sans-serif;overflow:hidden}main{height:100%;padding:16px;display:grid;place-items:center}canvas{display:block;width:100%;max-width:min(900px,calc((100vh - 32px)*1.76));aspect-ratio:810/460;cursor:pointer;outline:none}.menu{position:fixed;padding:4px;border:1px solid var(--edge);border-radius:10px;background:var(--menu)}.menu[hidden]{display:none}.menu button{display:flex;justify-content:space-between;gap:24px;width:100%;min-width:112px;min-height:30px;padding:5px 11px;border:0;border-radius:6px;background:none;color:inherit;font:inherit;text-align:left;white-space:nowrap;cursor:pointer}.menu button:hover,.menu button:focus-visible,.menu button[aria-expanded=true]{background:var(--on);outline:none}';
-const LOAD = `async c=>{const im=u=>new Promise((ok,no)=>{const i=new Image;i.onload=()=>ok(i);i.onerror=no;i.src=u});for(const o of [c,c.person,...Object.values(c.poses)])for(const k of ['open','none','chin','closed','badge'])if(typeof o[k]==='string')o[k]=await im(o[k]);const $=i=>document.getElementById(i);window.pet=PetEngine({cv:$('scene'),menu:$('menu'),acts:$('acts'),page:true});window.pet.load(c)}`;
+const LOAD = `async c=>{const im=u=>new Promise((ok,no)=>{const i=new Image;i.onload=()=>ok(i);i.onerror=no;i.src=u});for(const o of [c,c.person,c.petHead,...Object.values(c.poses)])for(const k of ['open','none','chin','closed','badge'])if(typeof o[k]==='string')o[k]=await im(o[k]);const $=i=>document.getElementById(i);window.pet=PetEngine({cv:$('scene'),menu:$('menu'),acts:$('acts'),page:true});window.pet.load(c)}`;
 const offline = data => `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>我和宠物</title><style>${PAGE_CSS}</style></head><body><main><canvas id="scene" tabindex="0" role="img" aria-label="我和宠物"></canvas></main><div class="menu" id="menu" role="menu" hidden></div><div class="menu" id="acts" role="menu" hidden></div><script>${PetEngine.toString().replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--')}\n(${LOAD})(${JSON.stringify(data).replace(/</g, '\\u003c')})</` + `script></body></html>`;
 const system = /Windows/.test(navigator.userAgent) ? 'win' : /Macintosh/.test(navigator.userAgent) && !navigator.maxTouchPoints ? 'mac' : '';
 const STEPS = {
   win: ['打开刚下载的 <b>desktop-pet-setup.exe</b>。', '如果出现蓝色提示，点“更多信息”，再点“仍要运行”。', '桌宠会自己出现在屏幕右下角。'],
   mac: ['打开刚下载的 <b>desktop-pet.dmg</b>，把里面的图标拖进“应用程序”，再打开它。', '如果提示打不开：到“系统设置 → 隐私与安全性”，拉到下面点“仍要打开”。', '系统问能不能读取“下载”文件夹、使用“辅助功能”时，都点允许。桌宠会出现在屏幕右下角。'],
 };
-async function save(which) {
+async function save(which, mode) {
   const app = CONFIG.apps[which], box = $('howto');
   try {
-    if (app) { await give(new Blob([JSON.stringify(bundle())], { type: 'application/octet-stream' }), '我的桌宠.deskpet'); await wait(600); location.href = app; }
-    else await give(new Blob([offline(bundle())], { type: 'text/html' }), '我的桌宠.html');
+    if (app) { await give(new Blob([JSON.stringify(bundle(mode))], { type: 'application/octet-stream' }), 'my-pet.deskpet'); await wait(600); location.href = app; }
+    else await give(new Blob([offline(bundle(mode))], { type: 'text/html' }), 'my-pet.html');
   } catch (e) { if (e.code !== 'declined') { console.error(e); $('error').textContent = '没能下载，请再点一次。'; } return; }
   box.replaceChildren(); box.hidden = false;
   if (app) {
-    box.append(el('ol', {}, ...STEPS[which].map(s => el('li', { innerHTML: s })))); const other = which === 'win' ? 'mac' : 'win', b = el('button', { type: 'button', textContent: other === 'win' ? '我用的是 Windows' : '我用的是 Mac' }); b.onclick = () => save(other);
-    box.append(el('p', { textContent: '“我的桌宠.deskpet”是你们俩的形象，留在“下载”文件夹里别删，软件会自动找到它。' }), el('div', { className: 'row' }, b));
-  } else box.append(el('p', { textContent: '下载好了。双击“我的桌宠.html”就能看到它们，不联网也行。' }));
+    box.append(el('ol', {}, ...STEPS[which].map(s => el('li', { innerHTML: s })))); const other = which === 'win' ? 'mac' : 'win', b = el('button', { type: 'button', textContent: other === 'win' ? '我用的是 Windows' : '我用的是 Mac' }); b.onclick = () => save(other, mode);
+    box.append(el('p', { textContent: '“my-pet.deskpet”是你们俩的形象，留在“下载”文件夹里别删，软件会自动找到它。' }), el('div', { className: 'row' }, b));
+  } else box.append(el('p', { textContent: '下载好了。双击“my-pet.html”就能看到它们，不联网也行。' }));
 }
-$('save').onclick = () => { if (system) save(system); else if (CONFIG.apps.win) { $('howto').replaceChildren(el('p', { textContent: '桌宠要装在电脑上。请在电脑上打开这个网址再做一次。' })); $('howto').hidden = false; } else save(''); };
+const get = mode => { if (system) save(system, mode); else if (CONFIG.apps.win) { $('howto').replaceChildren(el('p', { textContent: '桌宠要装在电脑上。请在电脑上打开这个网址再做一次。' })); $('howto').hidden = false; } else save('', mode); };
+$('get1').onclick = () => get('pet'); $('get2').onclick = () => get(two.mode);
 
 /* ---------- 开始 ---------- */
-const sayNote = () => $('note').textContent = CONFIG.api ? '点“开始制作”后，照片会发给 Google Gemini 画图，本网站不保存。请只用自己的照片，或对方同意过的照片。年满 18 岁才能使用。' : '现在是演示：照片不会离开你的浏览器，出来的是示例图。';
+const sayNote = () => $('note').textContent = CONFIG.api ? '点“开始制作”后，照片会发给 Google Gemini 画图，本网站不保存。请只用自己的照片，或对方同意过的照片。年满 18 岁才能使用。' : '演示版不会把照片发出去，照片只留在你的浏览器里。';
 (async () => {
   // 后端还没准备好时，自动退回演示
   if (CONFIG.api) try { const r = await (await fetch(CONFIG.api + '/ready', { signal: AbortSignal.timeout(8000) })).json(); if (!r.key || !r.invite) CONFIG.api = ''; } catch { CONFIG.api = ''; }
   sayNote();
-  try { const one = async id => build(id, await decode(DEMO[id])).made, person = await one('me'), poses = {}; for (const id of ['sit', 'lie', 'sleep']) poses[id] = await one(id); demo = { person, poses }; } catch (e) { console.error(e); }
+  try { const cut = async id => build(id, await decode(DEMO[id])).made, person = await cut('me'), petHead = await cut('face'), poses = {}; for (const id of ['sit', ...POSES]) poses[id] = await cut(id); demo = { person, petHead, poses }; } catch (e) { console.error(e); }
   for (const w of ['me', 'pet']) { const f = await store.get('photo-' + w); if (f) await take(w, f); }
   const kept = CONFIG.api && await store.get('art');
   if (kept) try { for (const id in kept.src) { const img = await decode(kept.src[id]); art[id] = { src: kept.src[id], img, made: build(id, img).made }; } kind = kept.kind; show(); finish(); return; } catch (e) { console.error(e); art = {}; }
   if (run) return; show(); begin();
 })();
-window.petSite = { engine, take, make, bundle, offline, save, get character() { return character; }, get art() { return art; } };
+window.petSite = { one, two, take, make, bundle, offline, save, get character() { return character; }, get art() { return art; } };
 }

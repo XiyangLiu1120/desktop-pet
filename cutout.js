@@ -151,16 +151,29 @@ const Cutout = (() => {
   const css = (c, k = 1) => `rgb(${c.map(v => round(v * k)).join(',')})`;
 
   // 头像：统一大小，让下巴和眼睛落在动画需要的位置
-  function person(src, mark) {
+  // 毛色：整张图里最多的、不是描边的颜色
+  function mainColor(c) {
+    const d = ctx(c).getImageData(0, 0, c.width, c.height).data, n = new Map(); for (let i = 0; i < d.length; i += 28) { if (d[i + 3] < 250) continue; const k = (d[i] >> 4) << 8 | (d[i + 1] >> 4) << 4 | d[i + 2] >> 4, v = n.get(k) || [0, 0, 0, 0]; v[0]++; v[1] += d[i]; v[2] += d[i + 1]; v[3] += d[i + 2]; n.set(k, v); }
+    const all = [...n.values()].sort((a, b) => b[0] - a[0]), total = all.reduce((s, v) => s + v[0], 0), dark = v => v[1] + v[2] + v[3] < v[0] * 200, best = all.find(v => !dark(v)), pick = best && best[0] > total * .06 ? best : all[0]; return [pick[1] / pick[0], pick[2] / pick[0], pick[3] / pick[0]];
+  }
+  // 宠物的鼻子和嘴常常连在一起：在两眼下方的正中间，找最低的一笔，那就是嘴
+  function petMouth(o, eyes) {
+    const gap = hypot(eyes[1][0] - eyes[0][0], eyes[1][1] - eyes[0][1]), mx = (eyes[0][0] + eyes[1][0]) / 2, my = (eyes[0][1] + eyes[1][1]) / 2, X = round(mx - gap * .3), W = round(gap * .6), Y = round(my + gap * .12), H = min(o.height - Y, round(gap * .66)), none = [mx, my + gap * .5]; if (X < 0 || W < 8 || H < 8) return none;
+    const d = ctx(o).getImageData(X, Y, W, H).data, m = new Uint8Array(W * H); for (let p = 0; p < m.length; p++) { const i = p * 4; m[p] = d[i + 3] > 240 && d[i] + d[i + 1] + d[i + 2] < 300 ? 1 : 0; }
+    const near = blobs(grow(m, W, H, 3), W, H).list.filter(b => b && b.y1 < H - 1 && b.x1 - b.x0 > gap * .1 && abs((b.x0 + b.x1) / 2 + X - mx) < gap * .16); if (!near.length) return none;
+    const low = near.sort((a, b) => b.y1 - a.y1)[0]; return [(low.x0 + low.x1) / 2 + X, low.y1 + Y - 3 - 20];
+  }
+  // pet：宠物的头，用在“宠物自己上班”里
+  function person(src, mark, pet = false) {
     const [l, r] = mark.eyes, gap = hypot(r[0] - l[0], r[1] - l[1]), mid = [(l[0] + r[0]) / 2, (l[1] + r[1]) / 2], c = src.img;
     // 下巴：两眼中间往下，最低的不透明处
     const col = ctx(c).getImageData(min(c.width - 1, max(0, round(mid[0]))), 0, 1, c.height).data; let chin = c.height - 1; while (chin > mid[1] && col[chin * 4 + 3] < 128) chin--;
     const top = 0;
-    const s = min(sqrt(652 / max(1, chin - top) * (255 / gap)), 690 / max(1, chin - top), 820 / c.width), o = canvas(c.width * s, c.height * s), x = ctx(o); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, o.width, o.height);
-    const at = p => [p[0] * s, p[1] * s], eyes = [at(l), at(r)], R = mark.r * s, mouth = at(mark.mouth), skin = colorAt(o, eyes[0][0] * .5 + mouth[0] * .5, eyes[0][1] * .45 + mouth[1] * .55, 8);
-    const none = fill(o, eyeSpots(eyes, R, 1.5), 13), mr = [min(110, max(60, gap * s * .29, (mark.mouthW || 0) * s * .5 + 14)), min(52, max(27, (mark.mouthH || 0) * s * .5 + 14))], patch = fill(o, [{ x: mouth[0], y: mouth[1], rx: mr[0], ry: mr[1], core: 9 }], 11), chinAt = [round(mouth[0] - mr[0] - 8), round(mouth[1] - mr[1] - 6)], ch = canvas(mr[0] * 2 + 16, mr[1] * 2 + 12), k = ctx(ch);
+    const s = pet ? min(560 / max(1, chin - top), 700 / c.width) : min(sqrt(652 / max(1, chin - top) * (255 / gap)), 690 / max(1, chin - top), 820 / c.width), o = canvas(c.width * s, c.height * s), x = ctx(o); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, o.width, o.height);
+    const at = p => [p[0] * s, p[1] * s], eyes = [at(l), at(r)], R = mark.r * s, mouth = pet ? petMouth(o, eyes) : at(mark.mouth), skin = pet ? mainColor(o) : colorAt(o, eyes[0][0] * .5 + mouth[0] * .5, eyes[0][1] * .45 + mouth[1] * .55, 8);
+    const none = fill(o, eyeSpots(eyes, R, pet ? 1.24 : 1.5), pet ? 9 : 13), mr = pet ? [min(80, max(46, gap * s * .27)), 25] : [min(110, max(60, gap * s * .29, (mark.mouthW || 0) * s * .5 + 14)), min(52, max(27, (mark.mouthH || 0) * s * .5 + 14))], my = mouth[1] + (pet ? 13 : 0), patch = fill(o, [{ x: mouth[0], y: my, rx: mr[0], ry: mr[1], core: 9 }], 11), chinAt = [round(mouth[0] - mr[0] - 8), round(my - mr[1] - 6)], ch = canvas(mr[0] * 2 + 16, mr[1] * 2 + 12), k = ctx(ch);
     k.drawImage(patch, -chinAt[0], -chinAt[1]); k.globalCompositeOperation = 'destination-in'; k.translate(ch.width / 2, ch.height / 2); k.scale(mr[0] / mr[1], 1); const g = k.createRadialGradient(0, 0, mr[1] * .86, 0, 0, mr[1]); g.addColorStop(0, '#000'); g.addColorStop(1, '#0000'); k.fillStyle = g; k.fillRect(-199, -199, 398, 398);
-    return { open: o, none, chin: ch, chinAt, eyes, r: R, mouth, pivot: [mid[0] * s, chin * s - 7], skin: css(skin), shadow: css(skin, .9), lip: lum(skin, 0) > 120 ? '#a8483f' : '#5e2320', blink: mark.blink !== false };
+    return { open: o, none, chin: ch, chinAt, eyes, r: R, mouth, pivot: [mid[0] * s, chin * s - 7], skin: css(skin), shadow: css(skin, .9), ink: lum(skin, 0) < 90 ? '#e6d3c6' : INK, lip: pet ? lum(skin, 0) < 90 ? '#e6d3c6' : INK : lum(skin, 0) > 120 ? '#a8483f' : '#5e2320', blink: mark.blink !== false };
   }
   // 宠物的一个姿势：缩到画面需要的大小，做一张闭眼的
   function pose(src, mark, id) {

@@ -1,13 +1,17 @@
-:root{color-scheme:light dark;--room:light-dark(#f4b9a7,#3b2029);--ink:light-dark(#3b2016,#ffe9dc);--card:light-dark(#fff8f2,#4a2a34);--edge:light-dark(#c98570,#8d5e6c);--menu:light-dark(#fff6ee,#4a2a34);--on:light-dark(#f7cfc0,#6d404d);--go:light-dark(#a8301b,#ff9c84);--goink:light-dark(#fff,#3b1008)}
+:root{color-scheme:light dark;--room:light-dark(#f4b9a7,#3b2029);--room2:light-dark(#f8cabb,#4a2a34);--ink:light-dark(#3b2016,#ffe9dc);--card:light-dark(#fff8f2,#4a2a34);--edge:light-dark(#c98570,#8d5e6c);--menu:light-dark(#fff6ee,#4a2a34);--on:light-dark(#f7cfc0,#6d404d);--go:light-dark(#a8301b,#ff9c84);--goink:light-dark(#fff,#3b1008)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;min-height:100dvh;background:var(--room);color:var(--ink);font:17px/1.55 "PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;text-align:center;overflow-x:clip}
-main{max-width:760px;margin:auto;padding:clamp(18px,4vh,40px) 16px 40px}
+main{max-width:1040px;margin:auto;padding:clamp(18px,4vh,40px) 16px 40px}
 h1{font-size:clamp(28px,6vw,44px);line-height:1.15;margin:0 0 6px}
 p{margin:0}.lead{font-size:19px}
-.stage canvas{display:block;width:100%;max-width:min(660px,calc(46vh*1.76));min-width:min(300px,100%);aspect-ratio:810/460;margin:6px auto 14px;cursor:pointer;outline:none;touch-action:manipulation;border-radius:16px}
-.stage canvas:focus-visible{box-shadow:0 0 0 3px var(--go)}
+.views{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(8px,2vw,24px);margin:14px 0 18px}
+.views article{display:flex;flex-direction:column;align-items:center;gap:6px;padding:clamp(6px,1.5vw,16px);border-radius:22px;background:var(--room2)}
+.views canvas{display:block;width:100%;aspect-ratio:810/460;cursor:pointer;outline:none;touch-action:manipulation;border-radius:16px}
+.views canvas:focus-visible{box-shadow:0 0 0 3px var(--go)}
+.views h2{margin:4px 0 0;font-size:clamp(18px,3vw,24px);line-height:1.2}.views p{font-size:clamp(14px,2.2vw,17px)}
+.views button{padding-inline:12px}.views .get{width:100%;max-width:300px;min-height:54px;margin-top:auto;font-size:clamp(17px,2.6vw,20px);font-weight:700;background:var(--go);border-color:var(--go);color:var(--goink)}
 button{font:inherit;color:inherit;min-height:46px;padding:8px 18px;border:1.5px solid var(--edge);border-radius:14px;background:var(--card);cursor:pointer}
 button:hover{background:var(--on)}
 .big{display:block;width:100%;max-width:520px;margin:16px auto 0;min-height:62px;font-size:22px;font-weight:700;background:var(--go);border-color:var(--go);color:var(--goink)}
