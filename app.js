@@ -125,8 +125,11 @@ async function save(which) {
 $('save').onclick = () => { if (system) save(system); else if (CONFIG.apps.win) { $('howto').replaceChildren(el('p', { textContent: '桌宠要装在电脑上。请在电脑上打开这个网址再做一次。' })); $('howto').hidden = false; } else save(''); };
 
 /* ---------- 开始 ---------- */
-$('note').textContent = CONFIG.api ? '点“开始制作”后，照片会发给 Google Gemini 画图，本网站不保存。请只用自己的照片，或对方同意过的照片。年满 18 岁才能使用。' : '现在是演示：照片不会离开你的浏览器，出来的是示例图。';
+const sayNote = () => $('note').textContent = CONFIG.api ? '点“开始制作”后，照片会发给 Google Gemini 画图，本网站不保存。请只用自己的照片，或对方同意过的照片。年满 18 岁才能使用。' : '现在是演示：照片不会离开你的浏览器，出来的是示例图。';
 (async () => {
+  // 后端还没准备好时，自动退回演示
+  if (CONFIG.api) try { const r = await (await fetch(CONFIG.api + '/ready', { signal: AbortSignal.timeout(8000) })).json(); if (!r.key || !r.invite) CONFIG.api = ''; } catch { CONFIG.api = ''; }
+  sayNote();
   try { const one = async id => build(id, await decode(DEMO[id])).made, person = await one('me'), poses = {}; for (const id of ['sit', 'lie', 'sleep']) poses[id] = await one(id); demo = { person, poses }; } catch (e) { console.error(e); }
   for (const w of ['me', 'pet']) { const f = await store.get('photo-' + w); if (f) await take(w, f); }
   const kept = CONFIG.api && await store.get('art');

@@ -12,6 +12,8 @@ export default {
     const headers = { 'access-control-allow-origin': allowed ? origin : env.SITE, 'access-control-expose-headers': 'x-left', 'cache-control': 'no-store', vary: 'origin' };
     const fail = (status, code) => Response.json({ code }, { status, headers });
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...headers, 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'content-type, x-invite', 'access-control-max-age': '86400' } });
+    // 只说两项设置填没填，不说内容。网站靠它决定是真出图还是演示
+    if (request.method === 'GET' && url.pathname === '/ready') return Response.json({ key: !!env.GEMINI_API_KEY, invite: !!env.INVITE_CODE }, { headers });
     if (request.method !== 'POST' || !['/draw', '/check'].includes(url.pathname)) return fail(404, 'nothing-here');
     if (!allowed) return fail(403, 'origin');
     if (!env.GEMINI_API_KEY || !env.INVITE_CODE) return fail(503, 'not-ready');

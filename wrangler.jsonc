@@ -1,7 +1,6 @@
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "desktop-pet-backend",
-  "main": "src/index.js",
+  "name": "desktop-pet",
+  "main": "backend/src/index.js",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "vars": {
