@@ -58,18 +58,20 @@ const page = name => { for (const s of ['start', 'busy', 'done']) $(s).hidden = 
 async function make(what) {   // what：'all' | 'me' | 'pet'
   const mine = ++run, old = { ...art }, live = () => mine === run; $('error').textContent = ''; $('howto').hidden = true; page('busy'); $('lead').textContent = CONFIG.api ? '别关这个页面，画好会自动出现。' : '演示一下制作过程，很快就好。';
   try {
-    if (what !== 'pet') { progress('正在画你……', .06); const a = await draw('me', [photos.me]); if (!live()) return; art.me = a; show(); }
+    if (what !== 'pet' && !(what === 'all' && art.me)) {   // 上次断在半路时，画好的不重画
+      progress('正在画你……', .06); const a = await draw('me', [photos.me]); if (!live()) return; art.me = a; show(); }
     if (what !== 'me') {
-      progress('正在画宠物……', .3); const a = await draw('sit', [photos.pet, shrink(art.me.img, 768)]); if (!live()) return; art = { me: art.me, sit: a }; kind = a.word || 'other'; show();
-      progress('正在给宠物安排工位……', .45); const ref = shrink(a.img, 1024), f = await draw('face', [ref]); if (!live()) return; art.face = f; show();
+      if (what === 'pet' || !art.sit) { progress('正在画宠物……', .3); const a = await draw('sit', [photos.pet, shrink(art.me.img, 768)]); if (!live()) return; art = { me: art.me, sit: a }; kind = a.word || 'other'; }
+      const ref = shrink(art.sit.img, 1024);
+      progress('正在给宠物安排工位……', .45); const f = await draw('face', [ref]); if (!live()) return; art.face = f; show();
       let n = 0; progress('正在教它做动作……', .55);
       await Promise.all(POSES.map(async id => { try { const p = await draw(id, [ref]); if (live()) art[id] = p; } catch (e) { if (e.code !== 'skip') console.warn(id, e.code || e); } if (live()) progress('正在教它做动作……', .55 + ++n * .09); }));
     }
     if (!live()) return; show(); finish();
     await store.set('art', { kind, src: Object.fromEntries(Object.entries(art).map(([k, v]) => [k, v.src])) });
   } catch (e) {
-    if (!live()) return; if (!e.code) console.error(e); $('error').textContent = WHY[e.code] || '出了点问题，请再点一次。';
-    if (what !== 'all' && old.face) { art = old; show(); finish(); } else { art = {}; show(); begin(); }
+    if (!live()) return; if (!e.code) console.error(e); $('error').textContent = WHY[e.code === 'no-image' && art.sit ? 'photo' : e.code] || '出了点问题，请再点一次。';
+    if (what !== 'all' && old.face) { art = old; show(); finish(); } else { show(); begin(); }
   }
 }
 
@@ -82,11 +84,11 @@ function side() {   // 版本 2 里换谁上班
   const pet = two.mode === 'pet'; $('who').textContent = pet ? '宠物上班，你休息' : '你上班，宠物陪着'; $('swap').textContent = pet ? '换我上班' : '换宠物上班';
 }
 $('swap').onclick = () => { two.setMode(two.mode === 'pet' ? 'both' : 'pet'); side(); two.play(two.mode === 'pet' ? 'eat' : 'boba'); };
-const ready = () => { $('go').disabled = !(photos.me && photos.pet); };
-function begin() { page('start'); $('title').textContent = '把你和宠物做成桌宠'; $('lead').textContent = CONFIG.api ? '放两张照片，点一下，等两分钟。' : '放两张照片，点一下。现在是演示版，出来的是示例形象。'; ready(); }
+const ready = () => { $('go').disabled = !(photos.me && photos.pet); if (!art.me) $('go').textContent = '开始制作'; };
+function begin() { page('start'); $('go').textContent = art.me ? '接着做' : '开始制作'; $('title').textContent = '把你和宠物做成桌宠'; $('lead').textContent = CONFIG.api ? system || !CONFIG.apps.win ? '放两张照片，点一下，等两分钟。' : '桌宠要装在电脑上，请用电脑打开这个网址来做。' : '放两张照片，点一下。现在是演示版，出来的是示例形象。'; ready(); }
 function finish() { page('done'); $('redoMe').hidden = $('redoPet').hidden = !CONFIG.api; $('title').textContent = CONFIG.api ? '做好了！' : '做好后就是这样'; $('lead').textContent = CONFIG.api ? '挑一个喜欢的下载。装好后还能随时换谁上班。' : '这是示例形象，还不是你的照片。挑一个下载试试，装好后还能随时换谁上班。'; two.setMode('both'); side(); one.play('water'); two.play('boba'); if (art.roll || art.lie) two.playPet(art.roll ? 'roll' : 'ball'); }
 async function take(which, file) {
-  if (!file) return; $('error').textContent = ''; const tile = $(which === 'me' ? 'tileMe' : 'tilePet');
+  if (!file) return; $('error').textContent = ''; art = which === 'pet' && art.me ? { me: art.me } : {}; const tile = $(which === 'me' ? 'tileMe' : 'tilePet');
   try { photos[which] = shrink(await decode(file), 1024); const i = tile.querySelector('img'); i.src = photos[which].toDataURL('image/jpeg', .8); i.hidden = false; tile.classList.add('has'); store.set('photo-' + which, file); } catch { $('error').textContent = WHY.open; } ready();
 }
 for (const [which, input, tile] of [['me', 'photoMe', 'tileMe'], ['pet', 'photoPet', 'tilePet']]) {
