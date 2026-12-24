@@ -3,6 +3,7 @@
   "main": "backend/src/index.js",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
+  "keep_vars": true,
   "vars": {
     "SITE": "https://xiyangliu1120.github.io",
     "SETTINGS_URL": "https://xiyangliu1120.github.io/desktop-pet/draw.json",
