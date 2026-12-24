@@ -13,7 +13,8 @@ export default {
     const fail = (status, code) => Response.json({ code }, { status, headers });
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...headers, 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'content-type, x-invite', 'access-control-max-age': '86400' } });
     // 只说两项设置填没填，不说内容。网站靠它决定是真出图还是演示
-    if (request.method === 'GET' && url.pathname === '/ready') return Response.json({ key: !!env.GEMINI_API_KEY, invite: !!env.INVITE_CODE }, { headers });
+    if (request.method === 'GET' && url.pathname === '/ready') return Response.json({ key: !!env.GEMINI_API_KEY, invite: !!env.INVITE_CODE, gemini: await works(env) }, { headers });
+    if (request.method === 'GET' && url.pathname === '/') return Response.redirect(new URL('.', env.SETTINGS_URL).href, 302);   // 点错地址的人送回网站
     if (request.method !== 'POST' || !['/draw', '/check'].includes(url.pathname)) return fail(404, 'nothing-here');
     if (!allowed) return fail(403, 'origin');
     if (!env.GEMINI_API_KEY || !env.INVITE_CODE) return fail(503, 'not-ready');
@@ -45,6 +46,13 @@ export default {
   },
 };
 
+// 密钥能不能用、模型在不在：只查模型信息，不出图、不花钱，结果记 5 分钟
+let checked = { at: 0, status: 0 };
+async function works(env) {
+  if (!env.GEMINI_API_KEY) return 0; if (Date.now() - checked.at < 300000) return checked.status;
+  try { const { model } = await (await fetch(env.SETTINGS_URL)).json(); if (!MODEL.test(model)) return 0; const r = await fetch(`${env.GEMINI_BASE || 'https://generativelanguage.googleapis.com'}/v1beta/models/${model}`, { headers: { 'x-goog-api-key': env.GEMINI_API_KEY } }); await r.body?.cancel(); checked = { at: Date.now(), status: r.status }; } catch { return 0; }
+  return checked.status;
+}
 const decode = s => { try { return decodeURIComponent(s); } catch { return s; } };
 const digest = s => crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
 const hash = async s => [...new Uint8Array(await digest(s))].slice(0, 12).map(b => b.toString(16).padStart(2, '0')).join('');
