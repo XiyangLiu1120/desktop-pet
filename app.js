@@ -1,10 +1,10 @@
 // 网站的流程：两张照片 → 自动出图 → 预览 → 下载。抠图在 cutout.js，动画在 pet.js，出图后端在 backend/。
 {
 const $ = id => document.getElementById(id), el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-const CONFIG = window.PET_CONFIG, POSES = ['lie', 'sleep', 'play', 'scratch', 'roll'], CLOTHES = { cloth: '#86aede', shade: '#6d96c9', trim: '#fff3df' };
+const CONFIG = window.PET_CONFIG, POSES = ['lie', 'sleep', 'play', 'scratch', 'roll', 'walk'], CLOTHES = { cloth: '#86aede', shade: '#6d96c9', trim: '#fff3df' };
 const wait = ms => new Promise(r => setTimeout(r, ms)), oops = code => Object.assign(new Error(code), { code });
 const [one, two] = [1, 2].map(n => PetEngine({ cv: $('scene' + n), menu: $('menu' + n), acts: $('acts' + n) }));   // 版本 1 和版本 2 的预览
-const DEMO = { me: 'demo/me.webp', face: 'demo/cat-face.webp', sit: 'demo/cat-sit.webp', lie: 'demo/cat-lie.webp', sleep: 'demo/cat-sleep.webp', play: 'demo/cat-play.webp', scratch: 'demo/cat-scratch.webp', roll: 'demo/cat-roll.webp' };
+const DEMO = { me: 'demo/me.webp', face: 'demo/cat-face.webp', sit: 'demo/cat-sit.webp', lie: 'demo/cat-lie.webp', sleep: 'demo/cat-sleep.webp', play: 'demo/cat-play.webp', scratch: 'demo/cat-scratch.webp', roll: 'demo/cat-roll.webp', walk: 'demo/cat-walk.webp' };
 let photos = {}, art = {}, kind = 'other', demo = null, character = null, run = 0;      // photos：原照片（画布）；art[id] = { src, made }
 
 /* ---------- 只存在访问者自己的浏览器里，刷新后不用重画 ---------- */
@@ -65,7 +65,7 @@ async function make(what) {   // what：'all' | 'me' | 'pet'
       const ref = shrink(art.sit.img, 1024);
       progress('正在给宠物安排工位……', .45); const f = await draw('face', [ref]); if (!live()) return; art.face = f; show();
       let n = 0; progress('正在教它做动作……', .55);
-      await Promise.all(POSES.map(async id => { try { const p = await draw(id, [ref]); if (live()) art[id] = p; } catch (e) { if (e.code !== 'skip') console.warn(id, e.code || e); } if (live()) progress('正在教它做动作……', .55 + ++n * .09); }));
+      await Promise.all(POSES.map(async id => { try { const p = await draw(id, [ref]); if (live()) art[id] = p; } catch (e) { if (e.code !== 'skip') console.warn(id, e.code || e); } if (live()) progress('正在教它做动作……', .55 + ++n * .45 / POSES.length); }));
     }
     if (!live()) return; show(); finish();
     await store.set('art', { kind, src: Object.fromEntries(Object.entries(art).map(([k, v]) => [k, v.src])) });
@@ -86,7 +86,7 @@ function side() {   // 版本 2 里换谁上班
 $('swap').onclick = () => { two.setMode(two.mode === 'pet' ? 'both' : 'pet'); side(); two.play(two.mode === 'pet' ? 'eat' : 'boba'); };
 const ready = () => { $('go').disabled = !(photos.me && photos.pet); if (!art.me) $('go').textContent = '开始制作'; };
 function begin() { page('start'); $('go').textContent = art.me ? '接着做' : '开始制作'; $('title').textContent = '把你和宠物做成桌宠'; $('lead').textContent = CONFIG.api ? system || !CONFIG.apps.win ? '放两张照片，点一下，等两分钟。' : '桌宠要装在电脑上，请用电脑打开这个网址来做。' : '放两张照片，点一下。现在是演示版，出来的是示例形象。'; ready(); }
-function finish() { page('done'); $('redoMe').hidden = $('redoPet').hidden = !CONFIG.api; $('title').textContent = CONFIG.api ? '做好了！' : '做好后就是这样'; $('lead').textContent = CONFIG.api ? '挑一个喜欢的下载。装好后还能随时换谁上班。' : '这是示例形象，还不是你的照片。挑一个下载试试，装好后还能随时换谁上班。'; two.setMode('both'); side(); one.play('water'); two.play('boba'); if (art.roll || art.lie) two.playPet(art.roll ? 'roll' : 'ball'); }
+function finish() { page('done'); $('redoMe').hidden = $('redoPet').hidden = !CONFIG.api; $('title').textContent = CONFIG.api ? '做好了！' : '做好后就是这样'; $('lead').textContent = CONFIG.api ? '挑一个喜欢的下载。装好后还能随时换谁上班。' : '这是示例形象，还不是你的照片。挑一个下载试试，装好后还能随时换谁上班。'; two.setMode('both'); side(); one.play('water'); two.play('walk'); }
 async function take(which, file) {
   if (!file) return; $('error').textContent = ''; art = which === 'pet' && art.me ? { me: art.me } : {}; const tile = $(which === 'me' ? 'tileMe' : 'tilePet');
   try { photos[which] = shrink(await decode(file), 1024); const i = tile.querySelector('img'); i.src = photos[which].toDataURL('image/jpeg', .8); i.hidden = false; tile.classList.add('has'); store.set('photo-' + which, file); } catch { $('error').textContent = WHY.open; } ready();

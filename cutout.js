@@ -99,7 +99,7 @@ const Cutout = (() => {
     return best && { eyes: best.eyes, r: best.r };
   }
   const guess = (c, id) => {   // 没找到时先放在大概的位置
-    const at = { me: [.34, .62, .66, .62], sit: [.28, .32, .54, .33], lie: [.2, .4, .44, .4], play: [.2, .5, .44, .5], scratch: [.32, .36, .58, .36], roll: [.22, .32, .46, .24], sleep: [.2, .55, .44, .55] }[id], [a, b, e, f] = at;
+    const at = { me: [.34, .62, .66, .62], sit: [.28, .32, .54, .33], lie: [.2, .4, .44, .4], play: [.2, .5, .44, .5], scratch: [.32, .36, .58, .36], roll: [.22, .32, .46, .24], walk: [.56, .37, .8, .37], sleep: [.2, .55, .44, .55] }[id], [a, b, e, f] = at;
     return { eyes: [[a * c.width, b * c.height], [e * c.width, f * c.height]], r: hypot((e - a) * c.width, (f - b) * c.height) * .19 };
   };
 
