@@ -32,9 +32,10 @@ function collage() {   // 左边人、右边宠物，拼成一张
 /* ---------- 复制给 Gemini ---------- */
 const second = g => g.intro + g.rule + ['pet', 'me', 'walk', 'body'].map((k, i) => `第${'一二三四'[i]}张，${g[k]}`).join('');
 const again = (g, kind) => kind === 'pair' ? g.again : g.redo + g.rule + g[kind];
-async function copyText(b, text) { try { await navigator.clipboard.writeText(await text); flash(b, '已复制，去 Gemini 粘贴'); } catch { say('没能复制，请再点一次。', true); } }
+// Gemini 一次只收剪贴板里的一样东西（图和文字放一起时只收图），所以照片和指令分两次复制
+async function copyText(b, text) { try { await navigator.clipboard.writeText(await text); flash(b, '已复制，去粘贴'); } catch { say('没能复制，请再点一次。', true); } }
 $('copy1').onclick = async () => {
-  try { const text = GEMINI.then(g => new Blob([g.pair], { type: 'text/plain' })); await navigator.clipboard.write([new ClipboardItem({ 'image/png': collage(), 'text/plain': text })]); flash($('copy1'), '已复制，去 Gemini 粘贴'); say('如果粘贴后只有照片、没有文字，再点“只复制指令”粘贴一次。'); } catch (e) { console.warn(e); say('没能复制，请再点一次。', true); }
+  try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': collage() })]); flash($('copy1'), '已复制，去粘贴'); } catch (e) { console.warn(e); say('没能复制，请再点一次。', true); }
 };
 $('text1').onclick = () => copyText($('text1'), GEMINI.then(g => g.pair)); $('copy2').onclick = () => copyText($('copy2'), GEMINI.then(second));
 // 在旁边开一个 Gemini 窗口，两个窗口并排，图可以直接拖过来
