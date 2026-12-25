@@ -30,6 +30,8 @@ fieldset label{cursor:pointer}fieldset input{position:absolute;opacity:0}fieldse
 .turn p{font-size:15.5px}
 .slots{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
 .big{display:grid;width:100%;max-width:520px;min-height:62px;margin:20px auto 0;font-size:22px}
+.ways{display:flex;flex-wrap:wrap;gap:10px;margin:20px 0 0;padding:0;border:0}.ways legend{margin-bottom:8px;font-weight:700}.ways label{flex:1 1 260px}.ways span{height:100%}.ways b{display:block}
+.risk{margin-top:12px;padding:12px 16px;border:1.5px solid var(--go);border-radius:14px}.risk p{margin:0 0 8px}.risk ol{margin:0;padding-left:1.4em;line-height:2}.risk button{min-height:34px;padding:4px 12px}
 .key{display:flex;gap:10px;max-width:460px;margin-bottom:14px}.key .field{flex:1}
 .slot.doing{border-style:solid;border-color:var(--go);background:linear-gradient(100deg,var(--room) 30%,var(--on) 50%,var(--room) 70%) 0/300% 100%;animation:doing 2s linear infinite}@keyframes doing{from{background-position:100% 0}to{background-position:-50% 0}}
 summary{width:max-content;margin:12px 0;min-height:32px;cursor:pointer;text-decoration:underline}

@@ -22,6 +22,15 @@
         <label class="field">主人的名字<input id="ownerName" maxlength="12" autocomplete="off" placeholder="可以不填"></label>
       </div>
     </div>
+    <fieldset class="ways" id="ways"><legend>谁来画</legend>
+      <label><input type="radio" name="way" value="api" checked><span><b>接口</b>一对约 0.17 美元，画坏重画会多一些</span></label>
+      <label><input type="radio" name="way" value="gem"><span><b>程序操作我的 Gemini</b>不另外花钱，但有账号风险</span></label>
+    </fieldset>
+    <div class="risk" id="risk" hidden>
+      <p><b>Google 的条款不允许程序自动操作 Gemini 网页。</b>严重或多次违规，可能停用你的整个 Google 账号，包括邮箱。</p>
+      <div id="install"><p>要先装一次插件：</p><ol><li><button id="helper" type="button">下载插件</button>，双击解压，把文件夹放在不会删掉的地方</li><li>在 Chrome 打开 <kbd>chrome://extensions</kbd>，打开右上角的“开发者模式”</li><li>点“加载已解压的扩展程序”，选“桌宠助手”文件夹，再刷新这个页面</li></ol></div>
+      <p id="installed" hidden>插件已装好。画图时会开一个 Gemini 小窗口，画完自动关掉，中间别关它。要登录、要验证或额度用完时会停下来。</p>
+    </div>
     <button class="main big" id="go" type="button" hidden>开始画</button>
   </section>
 

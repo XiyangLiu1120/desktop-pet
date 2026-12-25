@@ -6,7 +6,7 @@ const $ = id => document.getElementById(id), el = (tag, props = {}, ...kids) => 
 const CONFIG = window.PET_CONFIG, KINDS = ['pair', 'pet', 'me', 'walk', 'body'], LABEL = { pair: '定稿', pet: '宠物动作', me: '人的动作', walk: '宠物站着', body: '去掉腿' }, mac = /Mac/.test(navigator.userAgent);
 const [one, two] = [1, 2].map(n => PetEngine({ cv: $('scene' + n), menu: $('menu' + n), acts: $('acts' + n) }));
 const GEMINI = fetch('gemini.json').then(r => r.json());
-let auto = false, run = 0, photos = {}, pics = {}, info = { kind: '', pet: '', owner: '' }, character = null, stamp = 0;   // pics[kind] = { blob, got }；stamp：换了内容，旧的海报和视频作废
+let auto = false, api = false, way = 'api', run = 0, photos = {}, pics = {}, info = { kind: '', pet: '', owner: '' }, character = null, stamp = 0;   // pics[kind] = { blob, got }；stamp：换了内容，旧的海报和视频作废
 
 /* ---------- 只存在这个浏览器里，刷新后接着做 ---------- */
 const store = (() => {
@@ -46,7 +46,20 @@ for (const b of document.querySelectorAll('.gem')) b.onclick = () => { const w =
 /* ---------- 自动画图 ---------- */
 let invite = ''; try { invite = decodeURIComponent(location.hash.slice(1)) || localStorage.getItem('pet-invite') || ''; if (invite) localStorage.setItem('pet-invite', invite); } catch { /* 没有存储也能用 */ }
 const wait = ms => new Promise(r => setTimeout(r, ms)), oops = code => Object.assign(new Error(code), { code });
-async function ask(kind, canvas) {
+const DRAW = fetch('draw.json').then(r => r.json()); DRAW.catch(() => {});
+const helped = () => !!document.documentElement.dataset.petHelper;   // 装了 helper/ 里的插件
+let turn = Promise.resolve(), asked = 0;
+const byHelper = (kind, canvas, live) => turn = turn.catch(() => {}).then(async () => {   // 一次只画一张；一张停了，后面的也不画
+  if (!live() || halted) throw oops(halted || 'stopped'); const id = ++asked, prompt = (await DRAW).prompts[kind];
+  return new Promise((ok, no) => {
+    const end = (f, v) => { removeEventListener('message', hear); clearTimeout(late); f(v); }, late = setTimeout(() => { halted = 'gem-slow'; end(no, oops(halted)); }, 330000);
+    const hear = e => { const m = e.data; if (e.source !== window || m?.from !== 'pet-helper' || m.id && m.id !== id) return; if (m.code) { halted = m.code; return end(no, oops(m.code)); } if (/^data:image\//.test(m.image)) end(ok, fetch(m.image).then(r => r.blob())); };
+    addEventListener('message', hear); window.postMessage({ from: 'pet-studio', type: 'draw', id, prompt, image: canvas.toDataURL('image/jpeg', .92) }, location.origin);
+  });
+});
+let halted = '';
+async function ask(kind, canvas, live) {
+  if (way === 'gem') return byHelper(kind, canvas, live);
   let r; try { r = await fetch(`${CONFIG.api}/draw?step=${kind}`, { method: 'POST', headers: { 'content-type': 'text/plain', 'x-invite': encodeURIComponent(invite) }, body: canvas.toDataURL('image/jpeg', .92).split(',')[1], signal: AbortSignal.timeout(180000) }); } catch { throw oops('net'); }
   if (!r.ok) throw oops((await r.json().catch(() => ({}))).code || 'gemini');
   const p = ((await r.json()).candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.inlineData || p.inline_data).filter(Boolean).at(-1); if (!p) throw oops('refused');
@@ -54,7 +67,7 @@ async function ask(kind, canvas) {
 }
 async function draw(kind, canvas, live) {   // 画坏了自动重画，每张最多画 3 次；网络忙时等一等再试
   let err; for (let tries = 0, busy = 0; tries < 3 && live();) {
-    try { const blob = await ask(kind, canvas); tries++; const got = Sheets.classify(await decode(blob)); if (got.kind !== kind) throw oops('unknown'); return { blob, got }; }
+    try { const blob = await ask(kind, canvas, live); tries++; const got = Sheets.classify(await decode(blob)); if (got.kind !== kind) throw oops('unknown'); return { blob, got }; }
     catch (e) { err = e; if (['busy', 'net', 'gemini'].includes(e.code)) { if (busy++ > 2) break; await wait(5000 * busy); } else if (e.code === 'refused') tries++; else if (!['green', 'count', 'unknown'].includes(e.code)) break; }
   }
   throw err || oops('stopped');
@@ -62,19 +75,28 @@ async function draw(kind, canvas, live) {   // 画坏了自动重画，每张最
 const doing = new Set();
 async function start() {   // 已经画好的不重画，断了可以接着来
   const mine = ++run, live = () => mine === run, one = async (kind, from) => { if (pics[kind]) return; doing.add(kind); refresh(); try { const p = await draw(kind, from(), live); if (!live()) throw oops('stopped'); pics[kind] = p; store.set('pic-' + kind, p.blob); } finally { doing.delete(kind); if (live()) refresh(); } }, ref = k => () => pics[k].got.c;
-  say('正在画，大约两三分钟。画好会自动出现，别关这个页面。'); doing.clear();
+  say(way === 'gem' ? '正在画，一张一张来，大约五分钟。画好会自动出现，别关这个页面。' : '正在画，大约两三分钟。画好会自动出现，别关这个页面。'); doing.clear(); halted = '';
   try {
     const fresh = !pics.pair; await one('pair', collage); if (fresh) { delete info.cloth; delete info.collar; keepInfo(); }
     const all = await Promise.allSettled([one('pet', ref('pair')), one('me', ref('pair')), one('walk', ref('pair')).then(() => one('body', ref('walk')))]), bad = all.find(r => r.status === 'rejected'); if (bad) throw bad.reason;
     await build(); if (live() && character?.poses.walk.plain) { say('走路的图没对齐，再画一次……'); const old = pics.body; forget('body'); try { await one('body', ref('walk')); } catch { if (!live()) return; pics.body = old; store.set('pic-body', old.blob); } await build(); }
     if (live()) $('step3').scrollIntoView({ behavior: 'smooth' });
   } catch (e) { if (!live()) return; if (!e.code) console.error(e); $('keyBox').hidden = e.code !== 'invite'; say((WHY[e.code] || '出了点问题。') + (e.code === 'invite' ? '' : '再点一次会接着画，画好的不重画。'), true); }
-  finally { if (live()) { run++; doing.clear(); refresh(); } }
+  finally { if (way === 'gem' && live() && !halted) window.postMessage({ from: 'pet-studio', type: 'end' }, location.origin); if (live()) { run++; doing.clear(); refresh(); } }
 }
-$('go').onclick = start; $('keyBox').onsubmit = e => { e.preventDefault(); invite = $('invite').value.trim(); if (!invite) return; try { localStorage.setItem('pet-invite', invite); } catch { /* 这次能用就行 */ } $('invite').value = ''; $('keyBox').hidden = true; start(); };
+$('go').onclick = start;
+function choose(v) {   // 默认用接口；另一种要自己选
+  way = v; auto = way === 'gem' ? helped() : api; document.querySelector(`[name=way][value=${way}]`).checked = true; $('risk').hidden = way !== 'gem'; $('install').hidden = helped(); $('installed').hidden = !helped();
+  $('privacy').textContent = auto ? '点“开始画”后，照片会发给 Google Gemini 画图。这个网站不保存照片，画好的图只存在这个浏览器里。' : '照片和图片只存在这个浏览器里，不会上传到这个网站。'; $('manual').open = way === 'api' && !api;
+  for (const s of document.querySelectorAll('.slot')) s.pic = null; refresh();
+}
+for (const r of document.querySelectorAll('[name=way]')) r.onchange = () => { try { localStorage.setItem('pet-way', r.value); } catch { /* 这次能用就行 */ } choose(r.value); };
+$('helper').onclick = async () => { try { give(await Zip(await Promise.all(['manifest.json', 'site.js', 'background.js', 'gemini.js'].map(async f => { const r = await fetch('helper/' + f, { cache: 'no-cache' }); if (!r.ok) throw 0; return { name: '桌宠助手/' + f, blob: await r.blob() }; }))), '桌宠助手.zip'); } catch { say('插件没下载成功，再点一次。', true); } };
+ $('keyBox').onsubmit = e => { e.preventDefault(); invite = $('invite').value.trim(); if (!invite) return; try { localStorage.setItem('pet-invite', invite); } catch { /* 这次能用就行 */ } $('invite').value = ''; $('keyBox').hidden = true; start(); };
 
 /* ---------- 自己在 Gemini 里画好，把图放回来 ---------- */
-const WHY = { invite: '填一次暗号，就是你在 Cloudflare 里设的那个。以后不用再填。', 'visitor-full': '今天画的张数到上限了，明天再来。', 'day-full': '今天画的张数到上限了，明天再来。', 'no-credit': '接口的余额用完了，请到 Google AI Studio 看一下。', busy: '现在画图的人多。', net: '网络断了。', gemini: 'Gemini 出错了。', refused: 'Gemini 没有画这张，换一张清楚的照片试试。', setup: '画图接口的设置有问题。', 'not-ready': '画图接口还没设置好。',  green: '这张不是绿色背景的图，没有收下。', count: '这张图里的形象有缺、多了或者连在一起。让 Gemini 重画这一张。', unknown: '认不出这是哪一张。让 Gemini 重画这一张。' };
+const WHY = { 'gem-login': 'Gemini 要登录或验证，已经停下。请在打开的窗口里处理好。', 'gem-limit': 'Gemini 今天的画图额度用完了。可以改用接口，或者明天再来。', 'gem-none': 'Gemini 没有画图，已经停下。它说了什么，看打开的窗口。', 'gem-slow': 'Gemini 太久没画好，已经停下。', 'gem-page': '插件在 Gemini 网页上没找到该点的地方，可能是网页改版了。可以先改用接口。', 'gem-pick': '图画好了，但没能取回来。可以从打开的窗口里复制，再粘贴到这里。', 'gem-closed': 'Gemini 窗口被关掉了。', 'gem-lost': '和插件断开了，刷新这个页面再试。', 'gem-busy': '插件正在画另一对，等它画完。',
+  invite: '填一次暗号，就是你在 Cloudflare 里设的那个。以后不用再填。', 'visitor-full': '今天画的张数到上限了，明天再来。', 'day-full': '今天画的张数到上限了，明天再来。', 'no-credit': '接口的余额用完了，请到 Google AI Studio 看一下。', busy: '现在画图的人多。', net: '网络断了。', gemini: 'Gemini 出错了。', refused: 'Gemini 没有画这张，换一张清楚的照片试试。', setup: '画图接口的设置有问题。', 'not-ready': '画图接口还没设置好。',  green: '这张不是绿色背景的图，没有收下。', count: '这张图里的形象有缺、多了或者连在一起。让 Gemini 重画这一张。', unknown: '认不出这是哪一张。让 Gemini 重画这一张。' };
 let line = Promise.resolve();
 const receive = (blobs, quiet) => line = line.then(async () => {
   if (doing.size) return; let ok = 0; for (const blob of blobs) {
@@ -110,7 +132,7 @@ for (const [which, input] of [['me', 'photoMe'], ['pet', 'photoPet']]) $(input).
 /* ---------- 画面 ---------- */
 const keepInfo = () => store.set('info', info);
 function refresh() {
-  const going = doing.size > 0; $('go').hidden = !auto || KINDS.every(k => pics[k]); $('go').disabled = going || !photos.me || !photos.pet; $('go').textContent = going ? '正在画……' : pics.pair ? '接着画' : '开始画';
+  const going = doing.size > 0; $('go').hidden = !auto || KINDS.every(k => pics[k]); for (const r of document.querySelectorAll('[name=way]')) r.disabled = going; $('go').disabled = going || !photos.me || !photos.pet; $('go').textContent = going ? '正在画……' : pics.pair ? '接着画' : '开始画';
   const ready = photos.me && photos.pet; $('copy1').disabled = !ready; $('text1').disabled = !ready; $('copy2').disabled = !pics.pair; $('turn1').classList.toggle('now', !!ready && !pics.pair); $('turn2').classList.toggle('now', !!pics.pair && !KINDS.every(k => pics[k]));
   for (const s of document.querySelectorAll('.slot')) {
     const k = s.dataset.kind, p = pics[k]; s.classList.toggle('doing', doing.has(k)); for (const b of s.querySelectorAll('button')) b.disabled = doing.size > 0; if (s.pic === p?.blob) continue; s.pic = p?.blob; s.querySelectorAll('img,button').forEach(n => n.remove()); s.classList.toggle('has', !!p); if (!p) continue;
@@ -169,8 +191,8 @@ $('fresh').onclick = async () => { if (!$('fresh').dataset.sure) { $('fresh').da
 /* ---------- 开始 ---------- */
 if (mac) $('pasteKey').textContent = '⌘V';
 (async () => {
-  if (CONFIG.api) try { const r = await (await fetch(CONFIG.api + '/ready', { signal: AbortSignal.timeout(8000) })).json(); auto = r.key && r.invite && r.gemini === 200; } catch { /* 接口不通就自己画 */ }
-  $('manual').open = !auto; if (auto) $('privacy').textContent = '点“开始画”后，照片会发给 Google Gemini 画图。这个网站不保存照片，画好的图只存在这个浏览器里。';
+  if (CONFIG.api) try { const r = await (await fetch(CONFIG.api + '/ready', { signal: AbortSignal.timeout(8000) })).json(); api = r.key && r.invite && r.gemini === 200; } catch { /* 接口不通就自己画 */ }
+  let last = 'api'; try { last = localStorage.getItem('pet-way') === 'gem' ? 'gem' : 'api'; } catch { /* 默认用接口 */ } choose(last);
   refresh(); Object.assign(info, await store.get('info')); $('petName').value = info.pet; $('ownerName').value = info.owner; const k = document.querySelector(`[name=kind][value="${info.kind}"]`); if (k) k.checked = true;
   for (const w of ['me', 'pet']) { const f = await store.get('photo-' + w); if (f) await take(w, f, true); }
   for (const id of KINDS) { const blob = await store.get('pic-' + id); if (blob) try { pics[id] = { blob, got: Sheets.classify(await decode(blob)) }; } catch (e) { console.warn(e); } }

@@ -8,6 +8,7 @@
 
 - 网页：根目录。`app.js` 是流程，`gemini.json` 是自己在 Gemini 里画时复制的指令，`sheets.js` 认图和拼装，`cutout.js` 抠图和找眼睛，`pet.js` 是动画（手臂部分来自 [YIERBUBU](https://github.com/RedIce007/YIERBUBU)，MIT，声明保留在文件里），`film.js` 做海报和视频，`zip.js` 打包，`config.js` 是安装包的地址
 - `backend/`：Cloudflare Workers（设置在根目录的 `wrangler.jsonc`，推送到 main 会自动部署）。用接口画图（指令在 `draw.json`），也给网页提供安装包
+- `helper/`：可选的 Chrome 插件，用自己登录的 Gemini 网页画图，默认不用。Google 的条款不允许程序自动操作 Gemini 网页，用它有账号被停用的风险
 - `desktop/`：Windows 和 Mac 软件（Electron），由 GitHub Actions 自动打包
 
 其他人的作品：`lib/mp4-muxer.js`（MIT，声明在文件里），`fonts/` 里的霞鹜漫黑（SIL OFL 1.1，见 `fonts/OFL.txt`）。`lib/music.mp3` 和示例图是原创。
