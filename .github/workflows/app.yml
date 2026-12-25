@@ -35,7 +35,8 @@ jobs:
         run: |
           { ./out/desktop-pet-setup.exe //S; sleep 15; exe=$(find "$LOCALAPPDATA/Programs" -iname 'MyDesktopPet.exe' | head -1); echo "exe: $exe"; taskkill //F //IM MyDesktopPet.exe || true
           PET_SHOT="$(cygpath -w "$PWD/../shot-win.png")" timeout 60 "$exe" "$(cygpath -w "$PWD/test.deskpet")" || echo "exit $?"
-          cp test.deskpet "$USERPROFILE/Downloads/"; rm -rf "$APPDATA/MyDesktopPet"; PET_SHOT="$(cygpath -w "$PWD/../shot-win-downloads.png")" timeout 60 "$exe" || echo "exit $?"; } 2>&1 | tee -a ../log-win.txt
+          cp test.deskpet "$USERPROFILE/Downloads/"; rm -rf "$APPDATA/MyDesktopPet"; PET_SHOT="$(cygpath -w "$PWD/../shot-win-downloads.png")" timeout 60 "$exe" || echo "exit $?"
+          PET_WINDOW=look PET_SHOT="$(cygpath -w "$PWD/../shot-win-look.png")" timeout 60 "$exe" || echo "exit $?"; echo '重开后还记得大小和透明度'; PET_SHOT="$(cygpath -w "$PWD/../shot-win-small.png")" timeout 60 "$exe" || echo "exit $?"; } 2>&1 | tee -a ../log-win.txt
       - name: 打开并截图（Mac）
         if: matrix.name == 'mac'
         run: |
@@ -49,7 +50,8 @@ jobs:
           echo '2 旧版本留下的失效授权：开关是开的，软件仍收不到，点按钮后应清掉'; echo 'identifier "'$id'" and cdhash H"0000000000000000000000000000000000000000"' > /tmp/r.txt; csreq -r /tmp/r.txt -b /tmp/r.bin; grant "X'$(xxd -p /tmp/r.bin | tr -d '\n')'"
           go "$app" shot-mac-allow.png --env PET_WINDOW=allow --env PET_CLICK=1 --env PET_WAIT=9000 & p=$!; sleep 8; screencapture -x ../shot-mac-settings.png; wait $p; sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "SELECT client,auth_value,hex(csreq) FROM access WHERE client='$id'"; osascript -e 'quit app "System Settings"' || true
           echo '3 打开后不用重开：应自动接上并收到 4 个键'; go "$app" shot-mac.png --env PET_WAIT=22000 & p=$!; sleep 7; grant NULL; sleep 6; tap; screencapture -x ../shot-mac-screen.png; wait $p
-          echo '4 权限中途被收回：应停止监听'; go "$app" shot-mac-off.png --env PET_WAIT=16000 & p=$!; sleep 6; tccutil reset Accessibility $id; sleep 4; tap; wait $p; } 2>&1 | tee -a ../log-mac.txt || true
+          echo '4 权限中途被收回：应停止监听'; go "$app" shot-mac-off.png --env PET_WAIT=16000 & p=$!; sleep 6; tccutil reset Accessibility $id; sleep 4; tap; wait $p
+          echo '5 调大小和透明度，重开后还记得'; go "$app" shot-mac-look.png --env PET_WINDOW=look; go "$app" shot-mac-small.png; } 2>&1 | tee -a ../log-mac.txt || true
       - name: 发布
         if: always()
         working-directory: .

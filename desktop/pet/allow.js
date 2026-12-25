@@ -5,7 +5,8 @@
   go.onclick = async () => {
     go.disabled = true; const ok = await host.allow(); go.disabled = false;
     if (out) { if (!ok) text.textContent = '没放成功。请自己把桌宠拖进“应用程序”文件夹，再从那里打开。'; return; }
-    text.textContent = '在设置里打开“桌宠”（也可能叫 MyDesktopPet）的开关，这里会自动变成“好了”。'; go.textContent = '再打开一次设置';
+    text.textContent = '在设置里打开“桌宠”（也可能叫 MyDesktopPet）的开关，桌宠就会跟着敲。'; go.textContent = '再打开一次设置'; $('again').hidden = false;
   };
-  host.on('allowed', () => { $('title').textContent = '好了，敲键盘试试'; text.textContent = ''; go.hidden = true; });
+  $('again').onclick = () => host.again();
+  host.on('allowed', () => { $('title').textContent = '好了，敲键盘试试'; text.textContent = ''; go.hidden = $('again').hidden = true; });
 })();

@@ -19,16 +19,34 @@ let win, dragFrom = null, over = false, listening = false;
 const send = (...a) => { if (win && !win.isDestroyed()) win.webContents.send(...a); };
 const saved = () => path.join(app.getPath('userData'), 'position.json');
 
+// 大小（25%–150%）和透明度（10%–100%），改了就记住
+const lookFile = () => path.join(app.getPath('userData'), 'look.json'), within = (v, a, b) => Math.min(b, Math.max(a, Math.round(Number(v)) || 100));
+let look = null, setter = null, keep;
+const getLook = () => { if (!look) { let o = {}; try { o = JSON.parse(fs.readFileSync(lookFile(), 'utf8')) || {}; } catch {} look = { scale: within(o.scale, 25, 150), opacity: within(o.opacity, 10, 100) }; } return look; };
+const size = () => ({ width: Math.round(WIDTH * getLook().scale / 100), height: Math.round(HEIGHT * getLook().scale / 100) });
+function setLook(o) {
+  look = { scale: within(o?.scale, 25, 150), opacity: within(o?.opacity, 10, 100) };
+  if (win && !win.isDestroyed()) { const b = win.getBounds(), s = size(); if (b.width !== s.width) win.setBounds({ x: Math.round(b.x + (b.width - s.width) / 2), y: b.y + b.height - s.height, ...s }); win.setOpacity(look.opacity / 100); }   // 脚下的位置不动
+  clearTimeout(keep); keep = setTimeout(() => { fs.writeFile(lookFile(), JSON.stringify(look), () => {}); if (win && !win.isDestroyed()) savePlace(); }, 300);
+}
+const savePlace = () => { const [x, y] = win.getPosition(); fs.writeFile(saved(), JSON.stringify({ x, y }), () => {}); };
+ipcMain.handle('look', getLook); ipcMain.on('set-look', (_, o) => setLook(o));
+const panel = (page, width, height) => {   // 小设置窗口
+  const w = new BrowserWindow({ width, height, useContentSize: true, resizable: false, maximizable: false, fullscreenable: false, title: '桌宠', autoHideMenuBar: true, backgroundColor: '#f4b9a7', webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true } });
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); w.webContents.on('will-navigate', e => e.preventDefault()); w.loadURL('pet://app/' + page); app.focus({ steal: true }); return w;
+};
+function adjust() { if (setter) { setter.show(); setter.focus(); return; } setter = panel('look.html', 380, 300); setter.on('closed', () => { setter = null; }); }
+
 function place() {   // 回到上次的位置；屏幕变了就放回主屏右下角
   let p; try { p = JSON.parse(fs.readFileSync(saved(), 'utf8')); } catch {}
-  const ok = p && Number.isFinite(p.x) && Number.isFinite(p.y) && screen.getAllDisplays().some(({ workArea: a }) => p.x + WIDTH / 2 > a.x && p.x + WIDTH / 2 < a.x + a.width && p.y + HEIGHT / 2 > a.y && p.y + HEIGHT / 2 < a.y + a.height);
+  const { width: w, height: h } = size(), ok = p && Number.isFinite(p.x) && Number.isFinite(p.y) && screen.getAllDisplays().some(({ workArea: a }) => p.x + w / 2 > a.x && p.x + w / 2 < a.x + a.width && p.y + h / 2 > a.y && p.y + h / 2 < a.y + a.height);
   const a = screen.getPrimaryDisplay().workArea;
-  return ok ? { x: p.x, y: p.y } : { x: a.x + a.width - WIDTH - 24, y: a.y + a.height - HEIGHT - 8 };
+  return ok ? { x: p.x, y: p.y } : { x: a.x + a.width - w - 24, y: a.y + a.height - h - 8 };
 }
 
 function createWindow() {
   win = new BrowserWindow({
-    ...place(), width: WIDTH, height: HEIGHT, show: false, frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, resizable: false, maximizable: false, minimizable: false, fullscreenable: false,
+    ...place(), ...size(), opacity: getLook().opacity / 100, show: false, frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, resizable: false, maximizable: false, minimizable: false, fullscreenable: false,
     skipTaskbar: true, alwaysOnTop: true, focusable: false, acceptFirstMouse: true, title: '桌宠', ...(mac ? { type: 'panel' } : {}),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true, backgroundThrottling: false },
   });
@@ -53,8 +71,7 @@ function setOver(on) { if (on === over || dragFrom) return; over = on; win.setIg
 ipcMain.on('hit', (_, on) => setOver(!!on));
 ipcMain.on('drag', (_, on) => {
   if (on) { const c = screen.getCursorScreenPoint(), [x, y] = win.getPosition(); dragFrom = { x: c.x - x, y: c.y - y }; return; }
-  dragFrom = null; const [x, y] = win.getPosition();
-  fs.writeFile(saved(), JSON.stringify({ x, y }), () => {});
+  dragFrom = null; savePlace();
 });
 
 /* ---------- 形象文件 ---------- */
@@ -101,6 +118,7 @@ function menuTemplate(groups, mode) {
     ...groups.map(([key, title, list]) => ({ label: String(title), submenu: list.map(([id, name]) => ({ label: String(name), click: () => send('play', String(key), String(id)) })) })),
     { type: 'separator' },
     ...(mode ? [{ label: mode === 'pet' ? '换我上班，宠物陪着' : '换宠物上班', click: () => setMode(mode === 'pet' ? 'both' : 'pet') }] : []),
+    { label: '大小和透明度…', click: adjust },
     ...(listening || !mac ? [] : [{ label: '允许响应键盘和鼠标…', click: permit }]),
     { label: '换一个形象…', click: welcome },
     { label: '退出', click: () => app.quit() },
@@ -127,16 +145,16 @@ let ask = null;
 const outside = () => mac && app.isPackaged && !app.isInApplicationsFolder();   // 在“下载”或安装盘里直接打开时，系统记不住权限
 function permit() {
   if (ask) { ask.show(); ask.focus(); return; }
-  ask = new BrowserWindow({ width: 480, height: 380, resizable: false, maximizable: false, fullscreenable: false, title: '桌宠', backgroundColor: '#f4b9a7', webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true } });
-  ask.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); ask.webContents.on('will-navigate', e => e.preventDefault());
-  ask.on('closed', () => { ask = null; }); ask.loadURL('pet://app/allow.html'); app.focus({ steal: true });
+  ask = panel('allow.html', 480, 352);
+  ask.on('closed', () => { ask = null; });
 }
 ipcMain.handle('outside', outside);
+ipcMain.on('again', () => { app.relaunch(); app.quit(); });
 ipcMain.handle('allow', () => {
   if (outside()) { try { return app.moveToApplicationsFolder({ conflictHandler: () => true }); } catch (e) { console.error(e); return false; } }   // 成功会自己重开
   if (trusted()) return true;
   // 换过版本后，设置里的旧开关看着是开的，其实对新版本无效。先清掉桌宠自己的旧记录，再重新申请
-  return new Promise(done => execFile('/usr/bin/tccutil', ['reset', 'Accessibility', BUNDLE], () => { systemPreferences.isTrustedAccessibilityClient(true); shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility'); done(true); }));
+  return new Promise(done => execFile('/usr/bin/tccutil', ['reset', 'Accessibility', BUNDLE], () => { systemPreferences.isTrustedAccessibilityClient(true); shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility'); if (ask) { const a = screen.getPrimaryDisplay().workArea; ask.setPosition(a.x + 24, a.y + 24); ask.setAlwaysOnTop(true); } done(true); }));
 });
 
 app.whenReady().then(() => {
@@ -153,8 +171,9 @@ app.whenReady().then(() => {
   screen.on('display-removed', () => { if (!win) return; const p = place(); win.setPosition(p.x, p.y); });
   listen(); if (mac) setInterval(listen, 1500);
   if (!listening && win) permit();
+  if (shot && process.env.PET_WINDOW === 'look') { adjust(); setTimeout(() => setter.webContents.executeJavaScript('for(const [i,v] of [["scale",60],["opacity",50]]){const n=document.getElementById(i);n.value=v;n.dispatchEvent(new Event("input"))}'), 2500); }
   if (shot && process.env.PET_CLICK) setTimeout(() => ask?.webContents.executeJavaScript('document.getElementById("go").click()'), 3000);
-  if (shot) setTimeout(async () => { const w = process.env.PET_WINDOW === 'allow' ? ask : win || hello, i = await w?.webContents.capturePage(); if (i) fs.writeFileSync(shot, i.toPNG()); console.log('SHOT', !!win, 'listening', listening, 'keys', keys, 'allow window', !!ask, 'outside', outside()); app.quit(); }, Number(process.env.PET_WAIT) || 6000);
+  if (shot) setTimeout(async () => { const w = process.env.PET_WINDOW === 'allow' ? ask : process.env.PET_WINDOW === 'look' ? setter : win || hello, i = await w?.webContents.capturePage(); if (i) fs.writeFileSync(shot, i.toPNG()); console.log('SHOT', !!win, 'listening', listening, 'keys', keys, 'allow window', !!ask, 'outside', outside(), 'look', JSON.stringify(getLook()), win ? JSON.stringify(win.getBounds()) + win.getOpacity() : ''); app.quit(); }, Number(process.env.PET_WAIT) || 6000);
 });
 app.on('window-all-closed', () => app.quit());
 app.on('will-quit', () => { if (listening) uIOhook.stop(); });

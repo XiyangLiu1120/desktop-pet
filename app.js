@@ -161,8 +161,8 @@ function bundle(mode) {   // 形象文件：画好的图和位置，都在一个
   return { format: 1, ...rest, mode, petHead: pack(petHead), poses: Object.fromEntries(Object.entries(poses).map(([k, v]) => [k, pack(v)])), badge: url(badge), ...(mode === 'both' ? { person: pack(person), walker: pack(walker) } : { owner: '' }) };
 }
 const GUIDE = {
-  win: name => `怎么装（Windows）\r\n\r\n1. 先把这个压缩包解压到“下载”文件夹。\r\n2. 双击“安装桌宠.exe”。出现蓝色提示时，点“更多信息”，再点“仍要运行”。\r\n3. ${name}会自己出现在屏幕右下角。\r\n\r\n没有出现的话，双击“${name}.deskpet”。\r\n右键点它可以挑动作、退出。拖着它可以换位置。\r\n`,
-  mac: name => `怎么装（Mac）\n\n1. 双击压缩包解压，留在“下载”文件夹里。\n2. 打开“安装桌宠.dmg”，把里面的图标拖进“应用程序”，再打开它。\n3. 提示打不开时，到“系统设置 → 隐私与安全性”，拉到下面点“仍要打开”。\n4. 系统问能不能读取“下载”文件夹时，点允许。${name}会出现在屏幕右下角。\n5. 想让它跟着你敲键盘，要给一次权限：在弹出的窗口里点“打开设置”，打开“桌宠”的开关。换新版本后要再开一次。\n\n没有出现的话，双击“${name}.deskpet”。\n右键点它可以挑动作、退出。拖着它可以换位置。\n`,
+  win: name => `怎么装（Windows）\r\n\r\n1. 先把这个压缩包解压到“下载”文件夹。\r\n2. 双击“安装桌宠.exe”。出现蓝色提示时，点“更多信息”，再点“仍要运行”。\r\n3. ${name}会自己出现在屏幕右下角。\r\n\r\n没有出现的话，双击“${name}.deskpet”。\r\n右键点它可以挑动作、调大小和透明度、退出。拖着它可以换位置。\r\n`,
+  mac: name => `怎么装（Mac）\n\n1. 双击压缩包解压，留在“下载”文件夹里。\n2. 打开“安装桌宠.dmg”，把里面的图标拖进“应用程序”，再打开它。\n3. 提示打不开时，到“系统设置 → 隐私与安全性”，拉到下面点“仍要打开”。\n4. 系统问能不能读取“下载”文件夹时，点允许。${name}会出现在屏幕右下角。\n5. 想让它跟着你敲键盘，要给一次权限：在弹出的窗口里点“打开设置”，打开“桌宠”的开关。换新版本后要再开一次。\n\n没有出现的话，双击“${name}.deskpet”。\n右键点它可以挑动作、调大小和透明度、退出。拖着它可以换位置。\n`,
 };
 const installers = {};
 async function installer(system, report) {   // 装过一次就记着，不再重新下载
@@ -171,19 +171,21 @@ async function installer(system, report) {   // 装过一次就记着，不再�
   if (n < 2e7 || total && n !== total) throw new Error('short'); return installers[system] = new Blob(parts);
 }
 async function pack(mode, system, report) {
+  const book = film.then(() => Film.manual(character, mode)); film = book.catch(() => {}); const paper = await book.catch(e => { console.warn(e); return null; });
   const name = safe(info.pet || '') || '桌宠', pet = new Blob([JSON.stringify(bundle(mode))], { type: 'application/octet-stream' });
-  try { const app = await installer(system, report); give(await Zip([{ name: system === 'win' ? '安装桌宠.exe' : '安装桌宠.dmg', blob: app }, { name: name + '.deskpet', blob: pet }, { name: '说明.txt', blob: new Blob(['\ufeff', GUIDE[system](name)]) }]), `${prefix()}_${mode === 'pet' ? '单独版' : '两人版'}_${system === 'win' ? 'Windows' : 'Mac'}.zip`); return ''; }
+  try { const app = await installer(system, report); give(await Zip([{ name: system === 'win' ? '安装桌宠.exe' : '安装桌宠.dmg', blob: app }, { name: name + '.deskpet', blob: pet }, { name: '说明.txt', blob: new Blob(['\ufeff', GUIDE[system](name)]) }, ...(paper ? [{ name: '操作手册.png', blob: paper }] : [])]), `${prefix()}_${mode === 'pet' ? '单独版' : '两人版'}_${system === 'win' ? 'Windows' : 'Mac'}.zip`); return ''; }
   catch (e) { console.warn(e); give(pet, name + '.deskpet'); await new Promise(r => setTimeout(r, 600)); location.href = CONFIG.apps[system]; return '没能打成一个包，改成了两个文件：形象文件和安装包。发给别人时两个都要发。'; }
 }
 let busy = false, film = Promise.resolve();   // 海报和视频共用一个画面引擎，一个一个做
 function cards() { for (const [card, mode] of [['card1', 'pet'], ['card2', 'both']]) card$(card, mode); }
 function card$(id, mode) {   // 每个版本下面：海报、视频、两种安装包
   const box = $(id).querySelector('.make'), mine = stamp, title = mode === 'pet' ? '单独版' : '两人版', still = el('div', { className: 'view' }), note = el('p', { className: 'note' }), view = el('div', { className: 'view' }); box.hidden = false; note.setAttribute('role', 'status');
-  const job = (text, f) => { const b = el('button', { type: 'button', textContent: text }); b.onclick = async () => { if (busy) { note.textContent = '上一个还没做完，请等一下。'; return; } busy = true; note.textContent = ''; const report = p => b.textContent = `${text} ${Math.round(p * 100)}%`; report(0); try { note.textContent = await f(report) || ''; } catch (e) { if (e.code !== 'stopped') { console.error(e); note.textContent = e.code === 'browser' ? '这个浏览器做不了视频，请用新版 Chrome 或 Edge 打开。' : '没做成，请再点一次。'; } } finally { busy = false; b.textContent = text; } }; return b; };
-  const put = (node, blob, name) => { const b = el('button', { type: 'button', className: 'main', textContent: '下载' + (node.tagName === 'VIDEO' ? '视频' : '海报') }); b.onclick = () => give(blob, name); (node.tagName === 'VIDEO' ? view : still).replaceChildren(node, b); };
-  film = film.then(async () => { if (mine !== stamp) return; const b = await Film.poster(character, mode); if (mine === stamp) put(el('img', { src: URL.createObjectURL(b), alt: title + '海报' }), b, `${prefix()}_${title}海报.png`); }).catch(e => { console.error(e); note.textContent = '海报没做成，刷新页面再试。'; });
-  const video = async report => { const job = film.then(() => Film.video(character, mode, report, () => mine !== stamp)); film = job.catch(() => {}); const b = await job; if (mine === stamp) put(el('video', { src: URL.createObjectURL(b), controls: true, autoplay: true, playsInline: true }), b, `${prefix()}_${title}视频.mp4`); };
-  box.replaceChildren(el('h4', { textContent: '给别人看' }), still, el('div', { className: 'row' }, job('做视频', video)), view, el('h4', { textContent: '满意就下载安装包' }), el('div', { className: 'row' }, job('Windows', r => pack(mode, 'win', r)), job('Mac', r => pack(mode, 'mac', r))), note);
+  const job = (text, f) => { const b = el('button', { type: 'button', textContent: text }); b.onclick = async () => { if (busy) { note.textContent = '上一个还没做完，请等一下。'; return; } busy = true; note.textContent = ''; const report = p => b.textContent = `${text} ${Math.round(p * 100)}%`; b.textContent = '正在做……'; try { note.textContent = await f(report) || ''; } catch (e) { if (e.code !== 'stopped') { console.error(e); note.textContent = e.code === 'browser' ? '这个浏览器做不了视频，请用新版 Chrome 或 Edge 打开。' : '没做成，请再点一次。'; } } finally { busy = false; b.textContent = text; } }; return b; };
+  const book = el('div', { className: 'view' }), put = (where, node, blob, what) => { const b = el('button', { type: 'button', className: 'main', textContent: '下载' + what }); b.onclick = () => give(blob, `${prefix()}_${title}${what}.${node.tagName === 'VIDEO' ? 'mp4' : 'png'}`); where.replaceChildren(node, b); };
+  film = film.then(async () => { if (mine !== stamp) return; const b = await Film.poster(character, mode); if (mine === stamp) put(still, el('img', { src: URL.createObjectURL(b), alt: title + '海报' }), b, '海报'); }).catch(e => { console.error(e); note.textContent = '海报没做成，刷新页面再试。'; });
+  const video = async report => { const job = film.then(() => Film.video(character, mode, report, () => mine !== stamp)); film = job.catch(() => {}); const b = await job; if (mine === stamp) put(view, el('video', { src: URL.createObjectURL(b), controls: true, autoplay: true, playsInline: true }), b, '视频'); };
+  const manual = async () => { const job = film.then(() => Film.manual(character, mode)); film = job.catch(() => {}); const b = await job; if (mine === stamp) put(book, el('img', { src: URL.createObjectURL(b), alt: title + '操作手册' }), b, '操作手册'); };
+  box.replaceChildren(el('h4', { textContent: '给别人看' }), still, el('div', { className: 'row' }, job('做视频', video)), view, el('h4', { textContent: '给用它的人看' }), el('div', { className: 'row' }, job('做操作手册', manual)), book, el('h4', { textContent: '满意就下载安装包' }), el('div', { className: 'row' }, job('Windows', r => pack(mode, 'win', r)), job('Mac', r => pack(mode, 'mac', r))), note);
 }
 $('originals').onclick = async () => give(await Zip(KINDS.map(k => ({ name: `${prefix()}_${LABEL[k]}.${pics[k].blob.type === 'image/jpeg' ? 'jpg' : pics[k].blob.type === 'image/webp' ? 'webp' : 'png'}`, blob: pics[k].blob }))), prefix() + '_原图.zip');
 $('fresh').onclick = async () => { if (!$('fresh').dataset.sure) { $('fresh').dataset.sure = 1; $('fresh').textContent = '这一对会清掉，再点一次确认'; setTimeout(() => { delete $('fresh').dataset.sure; $('fresh').textContent = '开始做下一对'; }, 4000); return; } await store.clear(); location.reload(); };
@@ -197,7 +199,7 @@ if (mac) $('pasteKey').textContent = '⌘V';
   for (const w of ['me', 'pet']) { const f = await store.get('photo-' + w); if (f) await take(w, f, true); }
   for (const id of KINDS) { const blob = await store.get('pic-' + id); if (blob) try { pics[id] = { blob, got: Sheets.classify(await decode(blob)) }; } catch (e) { console.warn(e); } }
   refresh(); if (KINDS.every(k => pics[k])) return build();
-  // 还没做好时，先放示例
+  // 还没做好时，先放小明和小橘
   const cut = async id => { const c = Cutout.cut(await decode(`demo/${id === 'me' ? 'me' : 'cat-' + id}.webp`)), e = id === 'sleep' ? null : Cutout.findEyes(c.img, id === 'me'), m = { ...(e || Cutout.guess(c.img, id === 'face' ? 'me' : id)), blink: !!e, size: 1 }; if (id === 'me') { const q = Cutout.findMouth(c.img, m.eyes); Object.assign(m, { mouth: q.at, mouthW: q.w, mouthH: q.h }); } return id === 'me' ? Cutout.person(c, m) : id === 'face' ? Cutout.person(c, m, true) : Cutout.pose(c, m, id); };
   const person = await cut('me'), petHead = await cut('face'), poses = {}; for (const id of ['sit', 'lie', 'sleep', 'play', 'scratch', 'roll', 'walk']) poses[id] = await cut(id); if (!character) show({ owner: '小明', pet: '小橘', kind: 'cat', clothes: { cloth: '#86aede', shade: '#6d96c9', trim: '#fff3df' }, person, petHead, poses, badge: Cutout.badge(poses.sit) });
 })().catch(e => console.error(e));

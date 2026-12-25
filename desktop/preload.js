@@ -9,5 +9,8 @@ contextBridge.exposeInMainWorld('petHost', {
   pick: () => ipcRenderer.invoke('pick'),
   outside: () => ipcRenderer.invoke('outside'),
   allow: () => ipcRenderer.invoke('allow'),
+  again: () => ipcRenderer.send('again'),
+  look: () => ipcRenderer.invoke('look'),
+  setLook: o => ipcRenderer.send('set-look', o),
   site: () => ipcRenderer.send('site'),
 });

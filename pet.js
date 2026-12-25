@@ -738,7 +738,7 @@ const arc = (a, b, q, h) => ({ x: mix(a.x, b.x, q), y: mix(a.y, b.y, q) - Math.s
 const snack = () => pet.kind === 'cat' ? fish() : bone();
 const WALK = { ms: 27000, out: 1900, sniff: t => seg(t, 8500, 8900) * (1 - seg(t, 11300, 11700)), pat: t => seg(t, 16800, 17300) * (1 - seg(t, 20300, 20800)) };
 Object.assign(ACTIONS, {
-  // 遛弯：站起来，桌椅收走，牵着宠物逛公园。路上停两次，一次宠物闻闻地面，一次摸摸它的头。没有走路图时宠物坐推车
+  // 遛弯：站起来，桌椅收走，和宠物一起逛公园。路上停两次，一次宠物闻闻地面，一次摸摸它的头。没有走路图时宠物坐推车
   walk: { name: '出去遛弯', solo: '出去溜达', us: true, ms: WALK.ms, out: WALK.out, pose(t, D) {
     const u = hold(t, D, 250, 1250), sniff = WALK.sniff(t), pat = mode === 'both' ? WALK.pat(t) : 0, pace = hold(t, D, 1300, 1900) * (1 - Math.max(sniff, pat)), a = Math.sin(stride), cart = !pet.poses.walk;
     const hand = { x: CX + 108, y: 318 }, q = homeward({ x: pet.top.x - 26, y: pet.top.y + 8 }), k = Math.min(1, 138 / Math.hypot(q.x - CX - 73, q.y - 268)), touch = { x: CX + 73 + (q.x - CX - 73) * k, y: 268 + (q.y - 268) * k + 5 * Math.sin(t / 110) };
@@ -748,8 +748,8 @@ Object.assign(ACTIONS, {
   }, pet(t, D) {
     const away = t > 900 && t < D - 1150, sniff = WALK.sniff(t), pat = WALK.pat(t), cart = !pet.poses.walk;
     if (!away) return { pose: 'sit', wag: 1.4 };
-    if (given.walker && pat > .02) return { pose: 'sit', x: mix(552, 402, pat), leash: true, wag: 1.5, shut: pat > .9, ha: -.05 * pat + pat * .03 * rub(t, 150), glad: pat > .9 };   // 坐下来让人摸头
-    return { pose: cart ? 'sit' : 'walk', x: mix(cart ? 540 : 552, cart ? 470 : 408, pat), cart, leash: !cart, wag: .5 + pat, shut: pat > .5, ha: pat * .05 * rub(t, 150) + (cart ? .02 * rub(t, 260) : .02 * Math.sin(stride)), hy: (cart ? .04 : .26) * sniff + sniff * .03 * rub(t, 70) + .025 * Math.sin(stride * 2) * (1 - sniff), glad: pat > .5 };
+    if (given.walker && pat > .02) return { pose: 'sit', x: mix(552, 402, pat), wag: 1.5, shut: pat > .9, ha: -.05 * pat + pat * .03 * rub(t, 150), glad: pat > .9 };   // 坐下来让人摸头
+    return { pose: cart ? 'sit' : 'walk', x: mix(cart ? 540 : 552, cart ? 470 : 408, pat), cart, wag: .5 + pat, shut: pat > .5, ha: pat * .05 * rub(t, 150) + (cart ? .02 * rub(t, 260) : .02 * Math.sin(stride)), hy: (cart ? .04 : .26) * sniff + sniff * .03 * rub(t, 70) + .025 * Math.sin(stride * 2) * (1 - sniff), glad: pat > .5 };
   } },
   fetch: { name: '扔球', us: true, ms: 10500, pose(t, D) {
     const u = seg(t, 200, 800) * (1 - seg(t, 3300, 3900)), w = windUp(t);
@@ -790,19 +790,18 @@ const hands = { L: { u: 0, wide: 0, x: 0, y: 0 }, R: { u: 0, wide: 0, x: 0, y: 0
 const newPaw = () => ({ target: null, pose: null, from: null, travel: 1, keyDistance: 0 });
 const paws = { L: newPaw(), R: newPaw() };          // 打字和握鼠标的爪子
 const motions = new Map();                          // 正在按下或回弹的键，progress 从 0 到 1，过了 0.75 碰到键帽
-const bits = [], IDLE_FIRST = 8000, IDLE_GAP = 5000, SLEEP_AFTER = 75000;
-// 两分钟没有键鼠就出去遛弯，最多逛一分半；回来还没人就睡觉，每隔十分钟再出去一趟
-const WALK_AFTER = 120000, WALK_LONG = 90000, WALK_GAP = 600000;
-let out = 0, trip = 0, stride = 0, trot = 0, lastWalk = -1e9;      // out：出门的程度；trip：走过的路；stride：迈步的相位
-function start(id, manual) {
-  act = { id, el: 0, manual, quit: false, next: null, at: now }; thrown.el = 1e9; lastPick = id; if (id === 'walk') lastWalk = now;
+const bits = [], IDLE_FIRST = 8000, IDLE_GAP = 5000, REST_AFTER = 60000;   // 一分钟没有键鼠，就睡觉或摸鱼，一直到再有动静
+const resting = () => !!act && act.rest && !act.quit;
+let out = 0, trip = 0, stride = 0, trot = 0;      // out：出门的程度；trip：走过的路；stride：迈步的相位
+function start(id, manual, rest) {
+  act = { id, el: 0, manual, rest, quit: false, next: null }; thrown.el = 1e9; lastPick = id; if (rest && mode === 'both' && pet.act && pet.act.id !== nap4()) setPet(nap4(), false);
   if (ACTIONS[id].pet && pet.act) { pet.act.quit = true; pet.then = null; pet.act.el = Math.max(pet.act.el, pet.list[pet.act.id].ms - 700); }   // 宠物先放下手里的事
 }
-function setAct(id, manual) {
-  if (!act) { if (id) start(id, manual); return; }
+function setAct(id, manual, rest) {
+  if (!act) { if (id) start(id, manual, rest); return; }
   // 每个动作的收尾和开头对称，从对应的位置接着往回放，就能平顺地放下
   if (!act.quit) { act.quit = true; act.el = Math.max(act.el, ACTIONS[act.id].ms - Math.min(act.el, ACTIONS[act.id].out || 1100)); }
-  act.next = id ? { id, manual } : null;
+  act.next = id ? { id, manual, rest } : null;
 }
 // 自己选的动作会完整播完，自动触发的动作一有输入就停下
 function wake() { lastInput = now; nextIdle = now + IDLE_FIRST; if (act && !act.quit && !act.manual) setAct(null); }
@@ -1046,9 +1045,9 @@ function drawPet(t, dt) {
   if (solo) { d.act = null; d.pose = 'walk'; d.from = null; d.since = 1e9; }
   if (d.act) {
     d.act.el += dt * (d.act.quit ? 1.6 : 1); const A = d.list[d.act.id], dozing = d.act.id === nap4() && !d.act.manual && !d.act.quit;
-    if (dozing && act && act.id === 'sleep' && !act.quit) d.act.el = Math.min(d.act.el, A.ms - 1400);   // 主人睡着时一起睡，主人醒了再醒
+    if (dozing && resting()) d.act.el = Math.min(d.act.el, A.ms - 1400);   // 主人睡着时一起睡，主人醒了再醒
     if (d.act.el >= A.ms) { d.act = null; d.next = t + 7000 + Math.random() * 8000; if (d.then) d.then(); }
-  } else if (act && act.id === 'sleep' && !act.quit && act.el > 1500 && !act.manual) setPet(nap4(), false);
+  } else if (resting() && act.el > 1500) setPet(nap4(), false);
   else if (both) d.next = t + 5000;
   else if (t > d.next) { const pool = Object.keys(d.list).filter(a => a !== d.last && !/sleep|doze|rest/.test(a)), calmly = d.list.rest && d.last !== 'rest' && Math.random() < .5; if (calmly || pool.length) setPet(calmly ? 'rest' : pool[Math.floor(Math.random() * pool.length)], false); }
   const A = d.act && d.list[d.act.id], n = A ? hold(d.act.el, A.ms, 150, 650) : 0, duo = both && !A ? both(act.el, ACTIONS[act.id].ms) : null, want = solo ? 'walk' : A ? A.pose : duo ? duo.pose : 'sit';
@@ -1074,7 +1073,7 @@ function drawPet(t, dt) {
   const old = d.from && d.since < DOWN + FADE && d.poses[d.from];
   const cart = duo?.cart && d.since > DOWN ? ease((act.el - 900) / 350) * ease((ACTIONS.walk.ms - act.el - 1150) / 300) : 0, rise = solo ? seg(out, .45, .85) : given.walker ? mix(1, .8, seg(out, .1, .9)) : 1, lift = 30 * cart;
   // 头顶、鼻子和嘴在画面上的位置，人的手、球和零食都对着这里
-  const K = q.k * rise, neck = { x: d.x + (q.head[0] + q.gap * (d.pose === 'walk' ? -.4 : 0) - q.w / 2) * K, y: DOG_Y - lift - (q.h - q.head[1] - q.gap * 1.02) * K };
+  const K = q.k * rise;
   d.top = { x: d.x + (q.head[0] - q.w / 2) * K, y: DOG_Y - lift - (q.h - q.head[1] + q.gap * .75) * K }; d.nose = d.top.x; d.mouthY = DOG_Y - (q.h - q.head[1] - q.gap * .55) * K - h.hop;
   g.save(); g.translate(d.x, DOG_Y); g.scale(rise, rise);
   g.fillStyle = 'rgba(80,35,20,.2)'; g.beginPath(); g.ellipse(0, 1, (d.since < DOWN && old ? old.w * old.k : wide) * .46, 9, 0, 0, 7); g.fill();
@@ -1089,10 +1088,6 @@ function drawPet(t, dt) {
   if (cart > .02) { g.save(); g.translate(0, h.hop + lift); g.scale(cart, cart); drawCart({ x: fist.x - d.x, y: fist.y - DOG_Y }, trip / 13); g.restore(); }
   if (pop > .02) { const x = (q.head[0] - q.w / 2) * q.k; g.save(); g.translate(x, 0); g.scale(pop, pop); p.front(0); g.restore(); }
   g.restore();
-  if (duo?.leash && (d.pose === 'walk' || given.walker)) {   // 牵引绳：从人手里垂下来，再连到宠物脖子上
-    const v = ease((act.el - 1300) / 300) * ease((ACTIONS.walk.ms - act.el - 1200) / 300), sag = 26 + 5 * Math.sin(stride * 2) * pace + 4 * WALK.pat(act.el);
-    if (v > .02 && !solo) { g.save(); g.globalAlpha = v; g.lineCap = 'round'; for (const [w, c] of [[7, INK], [3.2, '#e2674c']]) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); g.moveTo(fist.x, fist.y); g.quadraticCurveTo((fist.x + neck.x) / 2, Math.max(fist.y, neck.y) + sag, neck.x - 22 * WALK.pat(act.el), neck.y + 13 * WALK.pat(act.el)); g.stroke(); } g.restore(); }
-  }
   if (glad && t > d.bitAt) { add('heart', d.x + 5 + Math.random() * 110, DOG_Y - q.h * q.k * .9); d.bitAt = t + 260; }
 }
 
@@ -1167,17 +1162,13 @@ function step(t, dt) {
   now = t;
   const s = dt / 1000, to = (v, goal, rate) => v + (goal - v) * (1 - Math.exp(-rate * s)), m = calm.matches ? 0 : 1;
   if (act) act.el += dt * (act.quit ? 2.4 : 1);
-  if (act && act.id === 'sleep' && !act.manual && !act.quit) act.el = Math.min(act.el, ACTIONS.sleep.ms - ACTIONS.sleep.out);   // 自己睡着的，有动静才醒
-  if (act && act.id === 'sleep' && !act.manual && !act.quit && can('walk') && t - lastWalk > WALK_GAP && t - act.at > SLEEP_AFTER) setAct(null);   // 睡久了，再出去一趟
-  if (act && act.id === 'walk' && !act.manual && !act.quit && act.el > 24000 && t - act.at < WALK_LONG) act.el -= 18000;
+  if (resting()) { const [end, back] = act.id === 'sleep' ? [ACTIONS.sleep.ms - ACTIONS.sleep.out, 900 * 2 * Math.PI] : [7000, 4200]; if (act.el > end) act.el -= back; }   // 往回接一个完整的周期，看不出接缝
   if (act && act.el >= ACTIONS[act.id].ms) {
     const { quit, next } = act; act = null;
-    if (next) start(next.id, next.manual); else { if (!quit) nextIdle = t + IDLE_GAP; }
+    if (next) start(next.id, next.manual, next.rest); else { if (!quit) nextIdle = t + IDLE_GAP; }
   }
-  if (!act && t > nextIdle) {
-    const pool = Object.keys(ACTIONS).filter(a => a !== 'sleep' && a !== 'walk' && a !== lastPick && can(a)), idle = t - lastInput, stroll = can('walk');
-    setAct(stroll && idle > WALK_AFTER && t - lastWalk > WALK_GAP ? 'walk' : idle > SLEEP_AFTER && (!stroll || lastWalk > lastInput) ? 'sleep' : pool[Math.floor(Math.random() * pool.length)], false);
-  }
+  if (t - lastInput > REST_AFTER) { if (!act || !act.manual && !act.rest && !act.quit) setAct(Math.random() < .5 ? 'sleep' : 'phone', false, true); }
+  else if (!act && t > nextIdle) { const pool = Object.keys(ACTIONS).filter(a => a !== 'sleep' && a !== 'walk' && a !== lastPick && can(a)); setAct(pool[Math.floor(Math.random() * pool.length)], false); }
   const D = act ? ACTIONS[act.id].ms : 0, el = act ? act.el : 0, p = act ? ACTIONS[act.id].pose(el, D, mouthAt()) : {};
   speed = Math.max(0, speed - s * .55); joy = Math.max(0, joy - s * .6);
   // 键程：落键 98 毫秒，回弹 140 毫秒，轻点一下也会完整碰到键帽
@@ -1383,7 +1374,7 @@ addEventListener('keydown', e => {   // 菜单开着时，按键归菜单
 
 // 切换谁上班。没有宠物头像的旧文件只能是 both；单独版里没有人，只能是 pet
 function setMode(m) {
-  mode = given.petHead && (m === 'pet' || !given.person) ? 'pet' : 'both'; OFF = mode === 'pet' ? W / 2 - CX : 0; act = null; fold = nap = out = pace = 0; pet.x = DOG_X; lastWalk = -1e9; for (const h of [hands.L, hands.R]) h.u = h.x = h.y = 0;
+  mode = given.petHead && (m === 'pet' || !given.person) ? 'pet' : 'both'; OFF = mode === 'pet' ? W / 2 - CX : 0; act = null; fold = nap = out = pace = 0; pet.x = DOG_X; for (const h of [hands.L, hands.R]) h.u = h.x = h.y = 0;
   me = mode === 'pet' ? given.pet || '宠物' : given.owner || '我'; loadPerson(mode === 'pet' ? given.petHead : given.person, given, mode === 'pet'); buildMenu(); closeMenu(); wake();
 }
 
