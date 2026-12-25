@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>桌宠制作台</title>
-<meta name="description" content="用自己的 Gemini 画图，做出会动的桌宠、海报、视频和安装包。">
+<meta name="description" content="放两张照片，做出会动的桌宠、海报、视频和安装包。">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -22,26 +22,29 @@
         <label class="field">主人的名字<input id="ownerName" maxlength="12" autocomplete="off" placeholder="可以不填"></label>
       </div>
     </div>
+    <button class="main big" id="go" type="button" hidden>开始画</button>
   </section>
 
   <section class="step" id="step2">
-    <h2><i>2</i>让 Gemini 画 5 张图</h2>
-    <div class="turns">
-      <div class="turn" id="turn1">
-        <h3>第一次：定下长相</h3>
-        <div class="row"><button class="gem" type="button">打开 Gemini</button><button class="main" id="copy1" type="button">复制照片</button><button class="main" id="text1" type="button">复制指令</button></div>
-        <p>照片和指令各复制、粘贴一次，再发送。画好后复制那张图，回到这里粘贴。</p>
-        <div class="slots"><div class="slot" data-kind="pair"><b>定稿</b></div></div>
-      </div>
-      <div class="turn" id="turn2">
-        <h3>第二次：画动作</h3>
-        <div class="row"><button class="main" id="copy2" type="button">复制指令</button></div>
-        <p>在同一个对话里粘贴、发送。会画 4 张，一张张放回来，顺序不用管。</p>
-        <div class="slots four"><div class="slot" data-kind="pet"><b>宠物动作</b></div><div class="slot" data-kind="me"><b>人的动作</b></div><div class="slot" data-kind="walk"><b>宠物站着</b></div><div class="slot" data-kind="body"><b>去掉腿</b></div></div>
-      </div>
-    </div>
-    <div class="drop" id="drop"><b id="dropSay">把图放回来：按 <kbd id="pasteKey">Ctrl+V</kbd>，或者拖到这里</b><div class="row"><button id="paste" type="button">从剪贴板取图</button><label class="button">选图片文件<input type="file" id="files" accept="image/*" multiple></label></div></div>
+    <h2><i>2</i>画 5 张图</h2>
+    <form class="key" id="keyBox" hidden><label class="field">暗号<input type="password" id="invite" autocomplete="off"></label><button class="main">记住</button></form>
+    <div class="slots"><div class="slot" data-kind="pair"><b>定稿</b></div><div class="slot" data-kind="pet"><b>宠物动作</b></div><div class="slot" data-kind="me"><b>人的动作</b></div><div class="slot" data-kind="walk"><b>宠物站着</b></div><div class="slot" data-kind="body"><b>去掉腿</b></div></div>
     <p class="say" id="say" role="status"></p>
+    <details id="manual"><summary>自己在 Gemini 里画</summary>
+      <div class="turns">
+        <div class="turn" id="turn1">
+          <h3>第一次：定下长相</h3>
+          <div class="row"><button class="gem" type="button">打开 Gemini</button><button class="main" id="copy1" type="button">复制照片</button><button class="main" id="text1" type="button">复制指令</button></div>
+          <p>照片和指令各复制、粘贴一次，再发送。画好后复制那张图，回到这里粘贴。</p>
+        </div>
+        <div class="turn" id="turn2">
+          <h3>第二次：画动作</h3>
+          <div class="row"><button class="main" id="copy2" type="button">复制指令</button></div>
+          <p>在同一个对话里粘贴、发送。会画 4 张，一张张放回来，顺序不用管。</p>
+        </div>
+      </div>
+      <div class="drop" id="drop"><b>把图放回来：按 <kbd id="pasteKey">Ctrl+V</kbd>，或者拖到这里</b><div class="row"><button id="paste" type="button">从剪贴板取图</button><label class="button">选图片文件<input type="file" id="files" accept="image/*" multiple></label></div></div>
+    </details>
   </section>
 
   <section class="step" id="step3">
@@ -54,7 +57,7 @@
     <p class="hint">在画面上点右键，可以挑动作看。</p>
     <div class="row last" id="last" hidden><button id="originals" type="button">存一份原图</button><button id="fresh" type="button">开始做下一对</button></div>
   </section>
-  <p class="hint">照片和图片只存在这个浏览器里，不会上传到这个网站。</p>
+  <p class="hint" id="privacy">照片和图片只存在这个浏览器里，不会上传到这个网站。</p>
 </main>
 <div class="menu" id="menu1" role="menu" aria-label="桌宠菜单" hidden></div>
 <div class="menu" id="acts1" role="menu" aria-label="动作" hidden></div>

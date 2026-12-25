@@ -35,13 +35,13 @@ export default {
 
     let settings; try { const r = await fetch(env.SETTINGS_URL, { cf: { cacheTtl: 120, cacheEverything: true } }); if (!r.ok) throw 0; settings = await r.json(); } catch { return fail(503, 'settings'); }
     const step = url.searchParams.get('step') || '', prompt = Object.hasOwn(settings.prompts, step) ? settings.prompts[step] : null;
-    if (typeof prompt !== 'string' || !MODEL.test(settings.model)) return fail(400, 'step');
+    if (typeof prompt !== 'string' || !MODEL.test(settings.model) || !/^\d{1,2}:\d{1,2}$/.test(settings.aspect)) return fail(400, 'step');
 
     const day = new Date().toISOString().slice(0, 10), left = await counter.take(day, who, Number(env.MAX_PER_DAY), Number(env.MAX_PER_VISITOR));
     if (left < 0) return fail(429, left === -1 ? 'day-full' : 'visitor-full');
 
     const json = '{"contents":[{"role":"user","parts":[' + images.map(s => `{"inline_data":{"mime_type":"image/jpeg","data":"${s}"}}`).join(',') + ',' + JSON.stringify({ text: prompt })
-      + ']}],"generationConfig":' + JSON.stringify({ responseModalities: ['TEXT', 'IMAGE'], imageConfig: { aspectRatio: '1:1', imageSize: '1K' } }) + '}';
+      + ']}],"generationConfig":' + JSON.stringify({ responseModalities: ['TEXT', 'IMAGE'], imageConfig: { aspectRatio: settings.aspect, imageSize: '1K' } }) + '}';
     let r; try { r = await fetch(`${env.GEMINI_BASE || 'https://generativelanguage.googleapis.com'}/v1beta/models/${settings.model}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY }, body: json }); } catch { await counter.back(day, who); return fail(502, 'gemini'); }
     if (r.ok) return new Response(r.body, { headers: { ...headers, 'content-type': 'application/json', 'x-left': String(left) } });
 

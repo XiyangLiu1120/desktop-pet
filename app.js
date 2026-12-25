@@ -1,11 +1,12 @@
-// 制作台的流程：两张照片 → 复制给自己的 Gemini → 把 5 张图放回来 → 预览、海报、视频、安装包。
+// 制作台的流程：两张照片 → 自动画 5 张图 → 预览、海报、视频、安装包。画图走 backend/，指令在 draw.json；
+// 也可以复制给自己的 Gemini，再把图放回来。
 // 认图和拼装在 sheets.js，抠图在 cutout.js，动画在 pet.js，海报和视频在 film.js，指令在 gemini.json。
 {
 const $ = id => document.getElementById(id), el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const CONFIG = window.PET_CONFIG, KINDS = ['pair', 'pet', 'me', 'walk', 'body'], LABEL = { pair: '定稿', pet: '宠物动作', me: '人的动作', walk: '宠物站着', body: '去掉腿' }, mac = /Mac/.test(navigator.userAgent);
 const [one, two] = [1, 2].map(n => PetEngine({ cv: $('scene' + n), menu: $('menu' + n), acts: $('acts' + n) }));
 const GEMINI = fetch('gemini.json').then(r => r.json());
-let photos = {}, pics = {}, info = { kind: '', pet: '', owner: '' }, character = null, stamp = 0;   // pics[kind] = { blob, got }；stamp：换了内容，旧的海报和视频作废
+let auto = false, run = 0, photos = {}, pics = {}, info = { kind: '', pet: '', owner: '' }, character = null, stamp = 0;   // pics[kind] = { blob, got }；stamp：换了内容，旧的海报和视频作废
 
 /* ---------- 只存在这个浏览器里，刷新后接着做 ---------- */
 const store = (() => {
@@ -19,14 +20,15 @@ const flash = (b, text) => { b.dataset.text ||= b.textContent; b.textContent = t
 /* ---------- 图片 ---------- */
 async function decode(src) { const u = typeof src === 'string' ? src : URL.createObjectURL(src), i = new Image(); i.src = u; try { await i.decode(); return i; } finally { if (u !== src) setTimeout(() => URL.revokeObjectURL(u), 1000); } }
 const toBlob = (c, type = 'image/png', q) => new Promise(r => c.toBlob(r, type, q));
-async function take(which, file) {
+async function take(which, file, kept) {
   if (!file) return; let img; try { img = await decode(file); } catch { return say('这张照片打不开，请换一张 JPG 或 PNG。', true); }
   const k = Math.min(1, 1200 / Math.max(img.naturalWidth, img.naturalHeight)), c = el('canvas', { width: Math.round(img.naturalWidth * k), height: Math.round(img.naturalHeight * k) }); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-  photos[which] = c; const t = $(which === 'me' ? 'tileMe' : 'tilePet'), i = t.querySelector('img'); i.src = c.toDataURL('image/jpeg', .85); i.hidden = false; t.classList.add('has'); store.set('photo-' + which, file); refresh();
+  photos[which] = c; const t = $(which === 'me' ? 'tileMe' : 'tilePet'), i = t.querySelector('img'); i.src = c.toDataURL('image/jpeg', .85); i.hidden = false; t.classList.add('has'); store.set('photo-' + which, file); if (!kept) { run++; for (const k of KINDS) forget(k); say(''); } refresh();
 }
+const forget = k => { delete pics[k]; store.drop('pic-' + k); };
 function collage() {   // 左边人、右边宠物，拼成一张
   const W = 900, H = 1000, c = el('canvas', { width: W * 2 + 40, height: H }), x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, H); x.imageSmoothingQuality = 'high';
-  [photos.me, photos.pet].forEach((p, i) => { const s = Math.min(W / p.width, H / p.height), w = p.width * s, h = p.height * s; x.drawImage(p, i * (W + 40) + (W - w) / 2, (H - h) / 2, w, h); }); return toBlob(c);
+  [photos.me, photos.pet].forEach((p, i) => { const s = Math.min(W / p.width, H / p.height), w = p.width * s, h = p.height * s; x.drawImage(p, i * (W + 40) + (W - w) / 2, (H - h) / 2, w, h); }); return c;
 }
 
 /* ---------- 复制给 Gemini ---------- */
@@ -35,20 +37,50 @@ const again = (g, kind) => kind === 'pair' ? g.again : g.redo + g.rule + g[kind]
 // Gemini 一次只收剪贴板里的一样东西（图和文字放一起时只收图），所以照片和指令分两次复制
 async function copyText(b, text) { try { await navigator.clipboard.writeText(await text); flash(b, '已复制，去粘贴'); } catch { say('没能复制，请再点一次。', true); } }
 $('copy1').onclick = async () => {
-  try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': collage() })]); flash($('copy1'), '已复制，去粘贴'); } catch (e) { console.warn(e); say('没能复制，请再点一次。', true); }
+  try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': toBlob(collage()) })]); flash($('copy1'), '已复制，去粘贴'); } catch (e) { console.warn(e); say('没能复制，请再点一次。', true); }
 };
 $('text1').onclick = () => copyText($('text1'), GEMINI.then(g => g.pair)); $('copy2').onclick = () => copyText($('copy2'), GEMINI.then(second));
 // 在旁边开一个 Gemini 窗口，两个窗口并排，图可以直接拖过来
 for (const b of document.querySelectorAll('.gem')) b.onclick = () => { const w = Math.round(screen.availWidth / 2); window.open('https://gemini.google.com/app', 'gemini', `popup,width=${w},height=${screen.availHeight},left=${(screen.availLeft || 0) + screen.availWidth - w},top=${screen.availTop || 0}`); };
 
-/* ---------- 把图放回来 ---------- */
-const WHY = { green: '这张不是绿色背景的图，没有收下。', count: '这张图里的形象有缺、多了或者连在一起。让 Gemini 重画这一张。', unknown: '认不出这是哪一张。让 Gemini 重画这一张。' };
+/* ---------- 自动画图 ---------- */
+let invite = ''; try { invite = decodeURIComponent(location.hash.slice(1)) || localStorage.getItem('pet-invite') || ''; if (invite) localStorage.setItem('pet-invite', invite); } catch { /* 没有存储也能用 */ }
+const wait = ms => new Promise(r => setTimeout(r, ms)), oops = code => Object.assign(new Error(code), { code });
+async function ask(kind, canvas) {
+  let r; try { r = await fetch(`${CONFIG.api}/draw?step=${kind}`, { method: 'POST', headers: { 'content-type': 'text/plain', 'x-invite': encodeURIComponent(invite) }, body: canvas.toDataURL('image/jpeg', .92).split(',')[1], signal: AbortSignal.timeout(180000) }); } catch { throw oops('net'); }
+  if (!r.ok) throw oops((await r.json().catch(() => ({}))).code || 'gemini');
+  const p = ((await r.json()).candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.inlineData || p.inline_data).filter(Boolean).at(-1); if (!p) throw oops('refused');
+  return (await fetch(`data:${p.mimeType || p.mime_type};base64,${p.data}`)).blob();
+}
+async function draw(kind, canvas, live) {   // 画坏了自动重画，每张最多画 3 次；网络忙时等一等再试
+  let err; for (let tries = 0, busy = 0; tries < 3 && live();) {
+    try { const blob = await ask(kind, canvas); tries++; const got = Sheets.classify(await decode(blob)); if (got.kind !== kind) throw oops('unknown'); return { blob, got }; }
+    catch (e) { err = e; if (['busy', 'net', 'gemini'].includes(e.code)) { if (busy++ > 2) break; await wait(5000 * busy); } else if (e.code === 'refused') tries++; else if (!['green', 'count', 'unknown'].includes(e.code)) break; }
+  }
+  throw err || oops('stopped');
+}
+const doing = new Set();
+async function start() {   // 已经画好的不重画，断了可以接着来
+  const mine = ++run, live = () => mine === run, one = async (kind, from) => { if (pics[kind]) return; doing.add(kind); refresh(); try { const p = await draw(kind, from(), live); if (!live()) throw oops('stopped'); pics[kind] = p; store.set('pic-' + kind, p.blob); } finally { doing.delete(kind); if (live()) refresh(); } }, ref = k => () => pics[k].got.c;
+  say('正在画，大约两三分钟。画好会自动出现，别关这个页面。'); doing.clear();
+  try {
+    const fresh = !pics.pair; await one('pair', collage); if (fresh) { delete info.cloth; delete info.collar; keepInfo(); }
+    const all = await Promise.allSettled([one('pet', ref('pair')), one('me', ref('pair')), one('walk', ref('pair')).then(() => one('body', ref('walk')))]), bad = all.find(r => r.status === 'rejected'); if (bad) throw bad.reason;
+    await build(); if (live() && character?.poses.walk.plain) { say('走路的图没对齐，再画一次……'); const old = pics.body; forget('body'); try { await one('body', ref('walk')); } catch { if (!live()) return; pics.body = old; store.set('pic-body', old.blob); } await build(); }
+    if (live()) $('step3').scrollIntoView({ behavior: 'smooth' });
+  } catch (e) { if (!live()) return; if (!e.code) console.error(e); $('keyBox').hidden = e.code !== 'invite'; say((WHY[e.code] || '出了点问题。') + (e.code === 'invite' ? '' : '再点一次会接着画，画好的不重画。'), true); }
+  finally { if (live()) { run++; doing.clear(); refresh(); } }
+}
+$('go').onclick = start; $('keyBox').onsubmit = e => { e.preventDefault(); invite = $('invite').value.trim(); if (!invite) return; try { localStorage.setItem('pet-invite', invite); } catch { /* 这次能用就行 */ } $('invite').value = ''; $('keyBox').hidden = true; start(); };
+
+/* ---------- 自己在 Gemini 里画好，把图放回来 ---------- */
+const WHY = { invite: '填一次暗号，就是你在 Cloudflare 里设的那个。以后不用再填。', 'visitor-full': '今天画的张数到上限了，明天再来。', 'day-full': '今天画的张数到上限了，明天再来。', 'no-credit': '接口的余额用完了，请到 Google AI Studio 看一下。', busy: '现在画图的人多。', net: '网络断了。', gemini: 'Gemini 出错了。', refused: 'Gemini 没有画这张，换一张清楚的照片试试。', setup: '画图接口的设置有问题。', 'not-ready': '画图接口还没设置好。',  green: '这张不是绿色背景的图，没有收下。', count: '这张图里的形象有缺、多了或者连在一起。让 Gemini 重画这一张。', unknown: '认不出这是哪一张。让 Gemini 重画这一张。' };
 let line = Promise.resolve();
 const receive = (blobs, quiet) => line = line.then(async () => {
-  let ok = 0; for (const blob of blobs) {
+  if (doing.size) return; let ok = 0; for (const blob of blobs) {
     try {
       const got = Sheets.classify(await decode(blob)); if (got.kind !== 'pair' && !pics.pair) { say('先放“定稿”那张，再放动作图。', true); continue; }
-      if (got.kind === 'pair' && pics.pair) for (const k of KINDS) { delete pics[k]; store.drop('pic-' + k); }   // 换了长相，动作也要重画
+      if (got.kind === 'pair' && pics.pair) for (const k of KINDS) forget(k);   // 换了长相，动作也要重画
       pics[got.kind] = { blob, got }; await store.set('pic-' + got.kind, blob); if (['pair', 'pet', 'me'].includes(got.kind)) delete info.cloth, delete info.collar, keepInfo(); ok++; say(`收到“${LABEL[got.kind]}”。`);
     } catch (e) { if (!quiet) { if (!e.code) console.error(e); say(WHY[e.code] || '这张图打不开，请重新复制一次。', true); } }
   }
@@ -78,10 +110,11 @@ for (const [which, input] of [['me', 'photoMe'], ['pet', 'photoPet']]) $(input).
 /* ---------- 画面 ---------- */
 const keepInfo = () => store.set('info', info);
 function refresh() {
+  const going = doing.size > 0; $('go').hidden = !auto || KINDS.every(k => pics[k]); $('go').disabled = going || !photos.me || !photos.pet; $('go').textContent = going ? '正在画……' : pics.pair ? '接着画' : '开始画';
   const ready = photos.me && photos.pet; $('copy1').disabled = !ready; $('text1').disabled = !ready; $('copy2').disabled = !pics.pair; $('turn1').classList.toggle('now', !!ready && !pics.pair); $('turn2').classList.toggle('now', !!pics.pair && !KINDS.every(k => pics[k]));
   for (const s of document.querySelectorAll('.slot')) {
-    const k = s.dataset.kind, p = pics[k]; if (s.pic === p?.blob) continue; s.pic = p?.blob; s.querySelectorAll('img,button').forEach(n => n.remove()); s.classList.toggle('has', !!p); if (!p) continue;
-    const c = el('canvas', { width: 320, height: Math.round(320 * p.got.c.height / p.got.c.width) }); c.getContext('2d').drawImage(p.got.c, 0, 0, c.width, c.height); const b = el('button', { type: 'button', textContent: k === 'pair' ? '不像，复制重画指令' : '复制重画指令' }); b.onclick = () => copyText(b, GEMINI.then(g => again(g, k))); s.prepend(el('img', { src: c.toDataURL('image/jpeg', .8), alt: LABEL[k] })); s.append(b);
+    const k = s.dataset.kind, p = pics[k]; s.classList.toggle('doing', doing.has(k)); for (const b of s.querySelectorAll('button')) b.disabled = doing.size > 0; if (s.pic === p?.blob) continue; s.pic = p?.blob; s.querySelectorAll('img,button').forEach(n => n.remove()); s.classList.toggle('has', !!p); if (!p) continue;
+    const c = el('canvas', { width: 320, height: Math.round(320 * p.got.c.height / p.got.c.width) }); c.getContext('2d').drawImage(p.got.c, 0, 0, c.width, c.height); const b = el('button', { type: 'button', textContent: auto ? k === 'pair' ? '不像，重画' : '重画' : '复制重画指令', disabled: doing.size > 0 }); b.onclick = () => { if (!auto) return copyText(b, GEMINI.then(g => again(g, k))); for (const x of k === 'pair' ? KINDS : k === 'walk' ? ['walk', 'body'] : [k]) forget(x); start(); }; s.prepend(el('img', { src: c.toDataURL('image/jpeg', .8), alt: LABEL[k] })); s.append(b);
   }
 }
 function show(c) { one.load(c, 'pet'); two.load(c, 'both'); }
@@ -120,15 +153,15 @@ async function pack(mode, system, report) {
   try { const app = await installer(system, report); give(await Zip([{ name: system === 'win' ? '安装桌宠.exe' : '安装桌宠.dmg', blob: app }, { name: name + '.deskpet', blob: pet }, { name: '说明.txt', blob: new Blob(['\ufeff', GUIDE[system](name)]) }]), `${prefix()}_${mode === 'pet' ? '单独版' : '两人版'}_${system === 'win' ? 'Windows' : 'Mac'}.zip`); return ''; }
   catch (e) { console.warn(e); give(pet, name + '.deskpet'); await new Promise(r => setTimeout(r, 600)); location.href = CONFIG.apps[system]; return '没能打成一个包，改成了两个文件：形象文件和安装包。发给别人时两个都要发。'; }
 }
-let busy = false;
+let busy = false, film = Promise.resolve();   // 海报和视频共用一个画面引擎，一个一个做
 function cards() { for (const [card, mode] of [['card1', 'pet'], ['card2', 'both']]) card$(card, mode); }
 function card$(id, mode) {   // 每个版本下面：海报、视频、两种安装包
-  const box = $(id).querySelector('.make'), mine = stamp, title = mode === 'pet' ? '单独版' : '两人版', note = el('p', { className: 'note' }), view = el('div', { className: 'view' }); box.hidden = false; note.setAttribute('role', 'status');
+  const box = $(id).querySelector('.make'), mine = stamp, title = mode === 'pet' ? '单独版' : '两人版', still = el('div', { className: 'view' }), note = el('p', { className: 'note' }), view = el('div', { className: 'view' }); box.hidden = false; note.setAttribute('role', 'status');
   const job = (text, f) => { const b = el('button', { type: 'button', textContent: text }); b.onclick = async () => { if (busy) { note.textContent = '上一个还没做完，请等一下。'; return; } busy = true; note.textContent = ''; const report = p => b.textContent = `${text} ${Math.round(p * 100)}%`; report(0); try { note.textContent = await f(report) || ''; } catch (e) { if (e.code !== 'stopped') { console.error(e); note.textContent = e.code === 'browser' ? '这个浏览器做不了视频，请用新版 Chrome 或 Edge 打开。' : '没做成，请再点一次。'; } } finally { busy = false; b.textContent = text; } }; return b; };
-  const put = (node, blob, name) => { const b = el('button', { type: 'button', className: 'main', textContent: '下载' + (node.tagName === 'VIDEO' ? '视频' : '海报') }); b.onclick = () => give(blob, name); view.replaceChildren(node, b); };
-  const poster = async () => { const b = await Film.poster(character, mode); if (mine === stamp) put(el('img', { src: URL.createObjectURL(b), alt: title + '海报' }), b, `${prefix()}_${title}海报.png`); };
-  const video = async report => { const b = await Film.video(character, mode, report, () => mine !== stamp); if (mine === stamp) put(el('video', { src: URL.createObjectURL(b), controls: true, autoplay: true, playsInline: true }), b, `${prefix()}_${title}视频.mp4`); };
-  box.replaceChildren(el('h4', { textContent: '给别人看' }), el('div', { className: 'row' }, job('做海报', poster), job('做视频', video)), view, el('h4', { textContent: '安装包' }), el('div', { className: 'row' }, job('Windows', r => pack(mode, 'win', r)), job('Mac', r => pack(mode, 'mac', r))), note);
+  const put = (node, blob, name) => { const b = el('button', { type: 'button', className: 'main', textContent: '下载' + (node.tagName === 'VIDEO' ? '视频' : '海报') }); b.onclick = () => give(blob, name); (node.tagName === 'VIDEO' ? view : still).replaceChildren(node, b); };
+  film = film.then(async () => { if (mine !== stamp) return; const b = await Film.poster(character, mode); if (mine === stamp) put(el('img', { src: URL.createObjectURL(b), alt: title + '海报' }), b, `${prefix()}_${title}海报.png`); }).catch(e => { console.error(e); note.textContent = '海报没做成，刷新页面再试。'; });
+  const video = async report => { const job = film.then(() => Film.video(character, mode, report, () => mine !== stamp)); film = job.catch(() => {}); const b = await job; if (mine === stamp) put(el('video', { src: URL.createObjectURL(b), controls: true, autoplay: true, playsInline: true }), b, `${prefix()}_${title}视频.mp4`); };
+  box.replaceChildren(el('h4', { textContent: '给别人看' }), still, el('div', { className: 'row' }, job('做视频', video)), view, el('h4', { textContent: '满意就下载安装包' }), el('div', { className: 'row' }, job('Windows', r => pack(mode, 'win', r)), job('Mac', r => pack(mode, 'mac', r))), note);
 }
 $('originals').onclick = async () => give(await Zip(KINDS.map(k => ({ name: `${prefix()}_${LABEL[k]}.${pics[k].blob.type === 'image/jpeg' ? 'jpg' : pics[k].blob.type === 'image/webp' ? 'webp' : 'png'}`, blob: pics[k].blob }))), prefix() + '_原图.zip');
 $('fresh').onclick = async () => { if (!$('fresh').dataset.sure) { $('fresh').dataset.sure = 1; $('fresh').textContent = '这一对会清掉，再点一次确认'; setTimeout(() => { delete $('fresh').dataset.sure; $('fresh').textContent = '开始做下一对'; }, 4000); return; } await store.clear(); location.reload(); };
@@ -136,8 +169,10 @@ $('fresh').onclick = async () => { if (!$('fresh').dataset.sure) { $('fresh').da
 /* ---------- 开始 ---------- */
 if (mac) $('pasteKey').textContent = '⌘V';
 (async () => {
+  if (CONFIG.api) try { const r = await (await fetch(CONFIG.api + '/ready', { signal: AbortSignal.timeout(8000) })).json(); auto = r.key && r.invite && r.gemini === 200; } catch { /* 接口不通就自己画 */ }
+  $('manual').open = !auto; if (auto) $('privacy').textContent = '点“开始画”后，照片会发给 Google Gemini 画图。这个网站不保存照片，画好的图只存在这个浏览器里。';
   refresh(); Object.assign(info, await store.get('info')); $('petName').value = info.pet; $('ownerName').value = info.owner; const k = document.querySelector(`[name=kind][value="${info.kind}"]`); if (k) k.checked = true;
-  for (const w of ['me', 'pet']) { const f = await store.get('photo-' + w); if (f) await take(w, f); }
+  for (const w of ['me', 'pet']) { const f = await store.get('photo-' + w); if (f) await take(w, f, true); }
   for (const id of KINDS) { const blob = await store.get('pic-' + id); if (blob) try { pics[id] = { blob, got: Sheets.classify(await decode(blob)) }; } catch (e) { console.warn(e); } }
   refresh(); if (KINDS.every(k => pics[k])) return build();
   // 还没做好时，先放示例

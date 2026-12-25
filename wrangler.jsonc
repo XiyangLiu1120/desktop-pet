@@ -8,7 +8,7 @@
     "SITE": "https://xiyangliu1120.github.io",
     "SETTINGS_URL": "https://xiyangliu1120.github.io/desktop-pet/draw.json",
     "MAX_PER_DAY": "140",
-    "MAX_PER_VISITOR": "28"
+    "MAX_PER_VISITOR": "100"
   },
   "durable_objects": { "bindings": [{ "name": "COUNTER", "class_name": "Counter" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Counter"] }]
