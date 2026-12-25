@@ -390,7 +390,7 @@ function face(r, base, open, bend, half) {
 // 头像上的坐标都按 cutout.js 统一后的大小：下巴在 y=652 附近，两眼相距约 255
 function loadPerson(p, look, fur) {
   const q = p.r, [l, r] = p.eyes, m = p.mouth;
-  rig = { ...(fur ? FUR : BASE), name: fur ? look.pet : look.owner, lid: p.ink, pivot: p.pivot, eyes: p.eyes, eyeR: q * .8, eyeLine: 10, mouth: { x: m[0], y: m[1], w: fur ? 44 : 40, cat: !!fur, line: 8, ink: p.lip }, balls: [[...l, q * 1.08], [...r, q * 1.08]], chin: p.chinAt, skin: p.skin, ...look.clothes, ...(fur ? { cloth: p.skin, shade: p.shadow, collar: (look.collar ?? look.clothes.cloth) || null } : {}) };
+  rig = { ...(fur ? FUR : BASE), name: fur ? look.pet : look.owner, lid: p.ink, pivot: p.pivot, eyes: p.eyes, eyeR: q * .8, eyeLine: 10, mouth: { x: m[0], y: m[1], w: fur ? 44 : 40, cat: !!fur, line: 8, ink: p.lip }, balls: [[...l, q * 1.08], [...r, q * 1.08]], chin: p.chinAt, skin: p.skin, ...look.clothes, ...(fur ? { cloth: look.coat?.body || p.skin, shade: look.coat?.shade || p.shadow, coat: look.coat || null, collar: (look.collar ?? look.clothes.cloth) || null } : {}) };
   const sheet = () => { const c = document.createElement('canvas'); c.width = p.open.width; c.height = p.open.height; return c; }, open = p.open, none = p.none, b = rig.eyeR * .36;
   art = { open, none, chin: p.chin, blink: p.blink, closed: face(rig, none, open, b), happy: face(rig, none, open, -b * 1.4) };
   if (!p.blink) art.closed = art.happy = open;
@@ -451,6 +451,13 @@ const camera = () => new DOMMatrix().translate(CX, KB).scale(rig.s).translate(-1
 function inBear(f) {
   const q = camera().multiply(body.m); g.save(); g.transform(q.a, q.b, q.c, q.d, q.e, q.f); g.fillStyle = rig.cloth; g.strokeStyle = INK; g.lineWidth = 3.8 / rig.s; g.lineCap = g.lineJoin = 'round'; f(); g.restore();
 }
+// 前腿和脚的颜色按它自己的来：白袜子、两边不一样的腿。k：0 是画面左边，1 是右边；r：胳膊的粗细
+let coatSide = 0;
+function socks(x, y, k, r) { const c = rig.coat; if (!c?.paws) return; for (const [q, v] of [[c.legs[k], 2.7], [c.paws[k], 1.45]]) if (q) { g.fillStyle = q; g.beginPath(); g.arc(x, y, r * v, 0, 7); g.fill(); } }
+function drawChest() {   // 胸口那一块毛
+  if (!rig.coat?.chest || rig.coat.chest === rig.cloth) return;
+  inBear(() => { g.clip(torsoPaths(body.L, body.R, body.lift, 0).fill); g.fillStyle = rig.coat.chest; g.beginPath(); g.ellipse(120, 163, 21, 36, 0, 0, 7); g.fill(); });
+}
 function drawArm(pose, mirrored) {
   g.save(); if (mirrored) { g.translate(240, 0); g.scale(-1, 1); }
   // 肩线：从头后面的脖子斜着接到胳膊外沿，中间填满，头和胳膊之间就不会露出椅子
@@ -458,7 +465,7 @@ function drawArm(pose, mirrored) {
   const slope = () => { g.moveTo(nx, ny); g.quadraticCurveTo(s.x + (s.x - c.x) / d * 9, s.y + (s.y - c.y) / d * 9, s.x, s.y); };
   g.beginPath(); slope(); g.lineTo(pose.innerShoulder.x, pose.innerShoulder.y); g.lineTo(pose.chest.x, pose.chest.y + 6); g.closePath(); g.fill();
   if (pose.reach < crossover) { const q = pose.palm, i = pose.innerShoulder; g.beginPath(); g.moveTo(i.x, i.y); g.lineTo(q.x, q.y); g.lineTo(q.x + 6, 201); g.lineTo(106, 201); g.lineTo(106, 140); g.closePath(); g.fill(); }   // 收手途中，胳膊和身体之间也填满
-  g.fill(a.fill); g.beginPath(); slope(); g.stroke();
+  g.fill(a.fill); g.beginPath(); slope(); g.stroke(); if (rig.fur && pose.reach > .06) { g.save(); g.clip(a.fill); socks(pose.palm.x, pose.palm.y, mirrored ? 1 : 0, 11); g.restore(); }
   if (!rig.fur && pose.reach > .06) { g.save(); g.clip(a.fill); const q = pose.palm; g.fillStyle = rig.trim; g.beginPath(); g.arc(q.x, q.y + 3, 16.5, 0, 7); g.fill(); g.lineWidth *= .6; g.stroke(); g.fillStyle = rig.skin; g.beginPath(); g.arc(q.x, q.y + 3, 12, 0, 7); g.fill(); g.stroke(); g.restore(); }
   if (pose.reach < crossover && pose.mouseReach < .01) { g.beginPath(); g.rect(-200, 0, 200 + pose.palm.x, 400); g.clip(); }   // 还没伸出来时，内侧的线藏在身体里
   g.stroke(a.edge);
@@ -470,7 +477,7 @@ const drawArms = above => inBear(() => { if ((body.L.reach >= crossover) === abo
 function drawBody() {
   if (!rig.fur) shape(rig.skin, () => g.roundRect(CX + body.x - 21, rig.neckY + body.y - 24, 42, 60, 12));
   g.save(); g.beginPath(); g.rect(-60, -100, W + 120, 100 + KB + 40 + (out ? 60 : 0)); g.clip();
-  inBear(() => { if (!rig.fur) g.fillRect(79, 170, 82, 40); const t = torsoPaths(body.L, body.R, body.lift, 0); g.fill(t.fill); g.stroke(t.edge); }); drawArms(false); if (!rig.fur && body.L.reach < .04 && body.R.reach < .04) inBear(() => g.fillRect(82, 170, 76, 30)); drawShirt(); g.restore();
+  inBear(() => { if (!rig.fur) g.fillRect(79, 170, 82, 40); const t = torsoPaths(body.L, body.R, body.lift, 0); g.fill(t.fill); g.stroke(t.edge); }); drawArms(false); if (!rig.fur && body.L.reach < .04 && body.R.reach < .04) inBear(() => g.fillRect(82, 170, 76, 30)); if (rig.fur) drawChest(); drawShirt(); g.restore();
 }
 // 毛衣：米色罗纹领口，胸前织着宠物。画在身体上、胳膊下面，跟着身体一起动
 function drawShirt() {
@@ -497,7 +504,7 @@ function drawTail() {
 // 做动作时的胳膊：从肩头到手是一整根圆管，粗细和打字的胳膊相同。肩头正好压在身体轮廓上，
 // 画完再用毛色把肩头落在身体里面的那段描边抹平，所以胳膊和身体是连着的一整块，没有接缝。
 const LIMB = { x: 77.6, y: 152, r: 11 };          // 肩头，角色坐标，右边镜像
-function limb(side, f) { inBear(() => { if (side > 0) { g.translate(240, 0); g.scale(-1, 1); } f(); }); }
+function limb(side, f) { coatSide = side > 0 ? 1 : 0; inBear(() => { if (side > 0) { g.translate(240, 0); g.scale(-1, 1); } f(); }); }
 const half = (fill) => {      // 身体的半边轮廓，和坐着时一致
   const [nx, ny] = rig.neck; g.beginPath(); g.moveTo(nx, ny); g.quadraticCurveTo(80.8, 136.5, 73, 141); g.bezierCurveTo(61, 148, 66.4, 189, 73.3, 193);
   if (fill) { g.lineTo(121, 193); g.lineTo(121, ny); g.closePath(); }
@@ -515,6 +522,7 @@ function tube(a, c, b, o = {}) {
   pass(INK, LIMB.r * 2 + w, 0);
   if (o.join) { half(); g.strokeStyle = INK; g.lineWidth = w * 1.6; g.stroke(); }
   pass(rig.cloth, LIMB.r * 2 - w, 1.5);
+  if (rig.coat?.paws) for (const [q, v] of [[rig.coat.legs[coatSide], 2.7], [rig.coat.paws[coatSide], 1.45]]) if (q) { g.save(); g.beginPath(); g.arc(b.x, b.y, LIMB.r * v, 0, 7); g.clip(); pass(q, LIMB.r * 2 - w, 1.5); g.restore(); }
   if (!rig.fur) { g.save(); g.beginPath(); g.arc(b.x, b.y, LIMB.r + 6, 0, 7); g.clip(); pass(INK, LIMB.r * 2, 0); g.beginPath(); g.arc(b.x, b.y, LIMB.r + 5, 0, 7); g.clip(); pass(rig.trim, LIMB.r * 2 - w, 0);
     g.beginPath(); g.arc(b.x, b.y, LIMB.r + 1.6, 0, 7); g.clip(); pass(INK, LIMB.r * 2, 0); g.beginPath(); g.arc(b.x, b.y, LIMB.r + .6, 0, 7); g.clip(); pass(rig.skin, LIMB.r * 2 - w, 0); g.restore(); }
   if (o.join) { half(true); g.fillStyle = rig.cloth; g.fill(); }
@@ -1251,7 +1259,7 @@ function step(t, dt) {
     else if (given.walker) { if (out < .5) { const a = walkerAt(), z = a.z / a.zs; fade(1 - seg(out, .3, .48), () => { g.save(); g.translate(a.x, a.y); g.scale(z, z); g.translate(-a.sx, -a.sy); g.beginPath(); g.rect(-60, -100, W + 120, 100 + KB + 50); g.clip(); sit(); drawScarf(); drawHead(skull); g.restore(); }); } }
     else asWalker(() => { drawLegs(); sit(); inBear(() => { g.fillStyle = rig.trim; g.beginPath(); g.roundRect(76.5, 198.5, 87, 12.5, 4.5); g.fill(); g.lineWidth *= .8; g.stroke(); }); reachers('back'); drawShirt(); });
   } else if (nap > .004) drawNap(skull, breathe);
-  else { drawChair(body.x * .58); drawTail(); drawBody(); reachers('back'); if (Math.max(hands.L.wide * hands.L.u, hands.R.wide * hands.R.u) > .02) drawShirt(); drawScarf(); }
+  else { drawChair(body.x * .58); drawTail(); drawBody(); reachers('back'); if (Math.max(hands.L.wide * hands.L.u, hands.R.wide * hands.R.u) > .02) rig.fur ? drawChest() : drawShirt(); drawScarf(); }
   if (given.walker && !rig.fur && out > .004 && out < .68) drawWalker(t);   // 刚站起来时还在桌子后面
   if (out > .004) { packed(() => { drawKeyboard(); drawMouse(); }); if (!rig.fur && !given.walker) asWalker(() => { drawArms(true); drawHead(skull); reachers('front'); }); }
   else { drawKeyboard(); drawMouse(); drawArms(true); drawFold(fold); }

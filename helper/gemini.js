@@ -9,13 +9,14 @@
   const signIn = () => first('a[href*="accounts.google.com/ServiceLogin"]', 'a[href*="accounts.google.com/v3/signin"]');
   const pictures = () => [...document.querySelectorAll('model-response img, message-content img, generated-image img')].filter(i => i.complete && i.naturalWidth >= 400);
   // 上传的照片出现后，输入框旁边会有它的小图
-  const attached = () => first('uploader-file-preview', '.file-preview-container img', 'user-query-file-preview', '.attachment-preview-wrapper img', 'img[src^="blob:"]');
+  const attached = () => Math.max(...['uploader-file-preview', '.file-preview-container img', 'user-query-file-preview', '.attachment-preview-wrapper img', 'img[src^="blob:"]'].map(s => [...document.querySelectorAll(s)].filter(seen).length));
   const LIMIT = /达到.{0,12}上限|已达.{0,12}限|超出.{0,8}配额|reached (your|the).{0,30}limit|limit (resets|reached)|can.t (create|generate) (more|any more) images/i;
   try {
     await until(() => box() || signIn(), 40000, 'gem-page'); if (signIn()) throw 'gem-login';
-    const b = box(), type = job.image.slice(5, job.image.indexOf(';')), bytes = Uint8Array.from(atob(job.image.split(',')[1]), c => c.charCodeAt(0));
-    b.focus(); const data = new DataTransfer(); data.items.add(new File([bytes], 'pet.jpg', { type })); b.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
-    await until(attached, 30000, 'gem-page');
+    for (const [i, u] of job.images.entries()) {   // 一张一张粘贴，等它的小图出现再放下一张
+      const b = box(), data = new DataTransfer(); b.focus(); data.items.add(new File([Uint8Array.from(atob(u.split(',')[1]), c => c.charCodeAt(0))], `pet-${i + 1}.jpg`, { type: u.slice(5, u.indexOf(';')) }));
+      b.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); await until(() => attached() > i, 30000, 'gem-page');
+    }
     const t = box(); t.focus(); getSelection().selectAllChildren(t); getSelection().collapseToEnd(); document.execCommand('insertText', false, job.prompt);
     if (!t.textContent.includes(job.prompt.slice(0, 20))) throw 'gem-page';
     const go = await until(() => { const n = button(); return n && !n.disabled && n.getAttribute('aria-disabled') !== 'true' && !stopping() && n; }, 60000, 'gem-page');   // 照片传完，按钮才能点

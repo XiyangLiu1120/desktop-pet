@@ -142,6 +142,24 @@ const Cutout = (() => {
     }
     return o;
   }
+  // 宠物闭眼：眼睛周围可能一半橘一半白。看外面一圈有哪几种毛色，里面每一点跟着离它近的那种走，花纹就接得上
+  function fillFur(c, spots, spread) {
+    const w = c.width, h = c.height, o = canvas(w, h), x = ctx(o); x.drawImage(c, 0, 0); const src = ctx(c).getImageData(0, 0, w, h).data;
+    for (const spot of spots) {
+      const { x: cx, y: cy, rx, ry, tilt = 0 } = spot, C = Math.cos(tilt), S = Math.sin(tilt), sets = [], ring = [];
+      for (let n = 0; n < 72; n++) for (const e of [1.1, 1.17, 1.24, 1.31]) { const a = n / 72 * 2 * Math.PI, u = Math.cos(a) * rx * e, v = Math.sin(a) * ry * e, X = round(cx + u * C - v * S), Y = round(cy + u * S + v * C), i = (Y * w + X) * 4; if (X < 0 || Y < 0 || X >= w || Y >= h || src[i + 3] < 250 || lum(src, i) < 80 && src[i] - src[i + 2] > 8) continue; ring.push([X, Y, src[i], src[i + 1], src[i + 2]]); }
+      for (const p of ring) { let s = sets.find(s => max(...[0, 1, 2].map(k => abs(s.c[k] / s.n - p[k + 2]))) < 42); if (!s) sets.push(s = { c: [0, 0, 0], n: 0, at: [] }); s.n++; for (let k = 0; k < 3; k++) s.c[k] += p[k + 2]; s.at.push(p); }
+      const use = sets.filter(s => s.n > ring.length * .06); if (ring.length < 40 || !use.length) { const f = fill(o, [spot], spread); x.drawImage(f, 0, 0); continue; } for (const s of use) s.c = s.c.map(v => v / s.n);
+      const R = max(rx, ry) * 1.1, X = max(0, round(cx - R)), Y = max(0, round(cy - R)), im = x.getImageData(X, Y, min(w, round(cx + R)) - X, min(h, round(cy + R)) - Y), d = im.data;
+      for (let p = 0; p < d.length / 4; p++) {
+        const gx = p % im.width + X, gy = (p / im.width | 0) + Y, u = gx - cx, v = gy - cy, e = hypot((u * C + v * S) / rx, (v * C - u * S) / ry); if (e > 1.1) continue;
+        const near = use.map(s => { let t = 0; for (const q of s.at) t += 1 / ((q[0] - gx) ** 2 + (q[1] - gy) ** 2 + 4) ** 1.5; return t ** 6; }), all = near.reduce((a, b) => a + b, 0), t = min(1, (1.1 - e) / .08);
+        for (let k = 0; k < 3; k++) d[p * 4 + k] = d[p * 4 + k] * (1 - t) + near.reduce((a, n, j) => a + n * use[j].c[k], 0) / all * t;
+      }
+      x.putImageData(im, X, Y);
+    }
+    return o;
+  }
   function box(f, w, h, r) {
     const t = new Float32Array(max(w, h));
     const run = (o, step, n) => { let s = 0; for (let i = -r; i < n; i++) { if (i + r < n) s += f[o + (i + r) * step]; if (i - r - 1 >= 0) s -= f[o + (i - r - 1) * step]; if (i >= 0) t[i] = s / (2 * r + 1); } for (let i = 0; i < n; i++) f[o + i * step] = t[i]; };
@@ -181,7 +199,7 @@ const Cutout = (() => {
     const top = 0;
     const s = pet ? min(560 / max(1, chin - top), 700 / c.width) : min(sqrt(652 / max(1, chin - top) * (255 / gap)), 690 / max(1, chin - top), 820 / c.width), o = canvas(c.width * s, c.height * s), x = ctx(o); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, o.width, o.height);
     const at = p => [p[0] * s, p[1] * s], eyes = [at(l), at(r)], R = mark.r * s, mouth = pet ? petMouth(o, eyes) : at(mark.mouth), skin = pet ? mainColor(o) : faceColor(o, eyes, mouth);
-    const none = fill(o, eyeSpots(eyes, R, pet ? 1.24 : 1.5).map(e => pet ? e : { ...e, skin }), pet ? 9 : 13), mr = pet ? [min(80, max(46, gap * s * .27)), 25] : [min(110, max(60, gap * s * .29, (mark.mouthW || 0) * s * .5 + 14)), min(52, max(27, (mark.mouthH || 0) * s * .5 + 14))], my = mouth[1] + (pet ? 13 : 0), patch = fill(o, [{ x: mouth[0], y: my, rx: mr[0], ry: mr[1], core: 9 }], 11), chinAt = [round(mouth[0] - mr[0] - 8), round(my - mr[1] - 6)], ch = canvas(mr[0] * 2 + 16, mr[1] * 2 + 12), k = ctx(ch);
+    const none = pet ? fillFur(o, eyeSpots(eyes, R, 1.24), 9) : fill(o, eyeSpots(eyes, R, 1.5).map(e => ({ ...e, skin })), 13), mr = pet ? [min(80, max(46, gap * s * .27)), 25] : [min(110, max(60, gap * s * .29, (mark.mouthW || 0) * s * .5 + 14)), min(52, max(27, (mark.mouthH || 0) * s * .5 + 14))], my = mouth[1] + (pet ? 13 : 0), patch = fill(o, [{ x: mouth[0], y: my, rx: mr[0], ry: mr[1], core: 9 }], 11), chinAt = [round(mouth[0] - mr[0] - 8), round(my - mr[1] - 6)], ch = canvas(mr[0] * 2 + 16, mr[1] * 2 + 12), k = ctx(ch);
     k.drawImage(patch, -chinAt[0], -chinAt[1]); k.globalCompositeOperation = 'destination-in'; k.translate(ch.width / 2, ch.height / 2); k.scale(mr[0] / mr[1], 1); const g = k.createRadialGradient(0, 0, mr[1] * .86, 0, 0, mr[1]); g.addColorStop(0, '#000'); g.addColorStop(1, '#0000'); k.fillStyle = g; k.fillRect(-199, -199, 398, 398);
     return { open: o, none, chin: ch, chinAt, eyes, r: R, mouth, pivot: [mid[0] * s, chin * s - 7], skin: css(skin), shadow: css(skin, .9), ink: lum(skin, 0) < 90 ? '#e6d3c6' : INK, lip: pet ? lum(skin, 0) < 90 ? '#e6d3c6' : INK : lum(skin, 0) > 120 ? '#a8483f' : '#5e2320', blink: mark.blink !== false };
   }
@@ -189,15 +207,25 @@ const Cutout = (() => {
   function pose(src, mark, id) {
     const c = src.img, s = min(1, 760 / max(c.width, c.height)), o = canvas(c.width * s, c.height * s), x = ctx(o); x.imageSmoothingQuality = 'high'; if (mark.flip) { x.translate(o.width, 0); x.scale(-1, 1); } x.drawImage(c, 0, 0, o.width, o.height);
     const out = { open: o, unit: src.unit * s, size: mark.size || 1, eyes: null, closed: null }; if (id === 'sleep' || mark.blink === false || !mark.eyes) return out;
-    let eyes = mark.eyes.map(([a, b]) => [mark.flip ? o.width - a * s : a * s, b * s]); if (mark.flip) eyes = [eyes[1], eyes[0]]; const R = mark.r * s, z = fill(o, eyeSpots(eyes, R, 1.24), max(4, R * .4)), y = ctx(z), t = Math.atan2(eyes[1][1] - eyes[0][1], eyes[1][0] - eyes[0][0]);
+    let eyes = mark.eyes.map(([a, b]) => [mark.flip ? o.width - a * s : a * s, b * s]); if (mark.flip) eyes = [eyes[1], eyes[0]]; const R = mark.r * s, z = fillFur(o, eyeSpots(eyes, R, 1.36), max(4, R * .4)), y = ctx(z), t = Math.atan2(eyes[1][1] - eyes[0][1], eyes[1][0] - eyes[0][0]);
     const dark = lum(colorAt(z, eyes[0][0], eyes[0][1], R * .5), 0) < 95; y.strokeStyle = dark ? '#d9c6b8' : INK; y.lineWidth = max(3, R * .22); y.lineCap = 'round';
     for (const [a, b] of eyes) { y.save(); y.translate(a, b); y.rotate(t); y.beginPath(); y.moveTo(-R * .85, R * .12); y.quadraticCurveTo(0, -R * .55, R * .85, R * .12); y.stroke(); y.restore(); }
     out.eyes = eyes; out.r = R; out.closed = z; return out;
+  }
+  // 宠物上班时的身子是代码画的：从坐姿图上取身体、胸口、左右前腿和脚的颜色，白胸口、白袜子、两边不一样的腿才不会丢
+  function coat(p) {
+    if (!p.eyes) return null; const c = p.open, w = c.width, h = c.height, d = ctx(c).getImageData(0, 0, w, h).data, [l, r] = p.eyes, gap = hypot(r[0] - l[0], r[1] - l[1]), mx = (l[0] + r[0]) / 2, my = (l[1] + r[1]) / 2;
+    const ok = i => d[i + 3] > 250 && d[i] + d[i + 1] + d[i + 2] > 60, line = i => lum(d, i) < 75 && d[i] - d[i + 2] > 8;   // 描边是深棕色；黑毛偏灰，不算描边
+    const most = (x0, y0, x1, y1) => { const n = new Map(); let all = 0; for (let y = max(0, round(y0)); y < min(h, y1); y++) for (let x = max(0, round(x0)); x < min(w, x1); x++) { const i = (y * w + x) * 4; if (!ok(i) || line(i)) continue; all++; const k = (d[i] >> 5) << 6 | (d[i + 1] >> 5) << 3 | d[i + 2] >> 5, v = n.get(k) || [0, 0, 0, 0]; v[0]++; for (let j = 0; j < 3; j++) v[j + 1] += d[i + j]; n.set(k, v); } if (all < 30) return null; const v = [...n.values()].sort((a, b) => b[0] - a[0])[0]; return v.slice(1).map(s => s / v[0]); };
+    // 前脚：最下面一段里，靠头那边的两块，中间隔着描边
+    let feet = null; for (let f = .96; f > .8 && !feet; f -= .01) { const y = round(h * f), runs = []; let a = -1; for (let x = 0; x <= w; x++) { const i = (y * w + x) * 4, v = x < w && ok(i) && !line(i); if (v && a < 0) a = x; else if (!v && a >= 0) { if (x - a > gap * .22) runs.push([a, x]); a = -1; } } const near = runs.filter(([a, b]) => (a + b) / 2 > mx - gap * 1.5 && (a + b) / 2 < mx + gap * 1.7); if (near.length >= 2 && near[1][0] - near[0][1] < gap * 1.2) feet = near.slice(0, 2); }
+    const body = most(0, my + gap * 1.5, w, h * .93), out = { body: body && css(body), shade: body && css(body, .9) }; if (!feet) return out; const mid = (feet[0][1] + feet[1][0]) / 2, neck = my + gap * 1.7, at = (y0, y1) => feet.map(([a, b]) => most(a, h * y0, b, h * y1)), name = v => v && css(v);
+    out.chest = name(most(mid - gap * .3, neck, mid + gap * .3, neck + (h * .9 - neck) * .45)); out.paws = at(.89, .97).map(name); out.legs = at(.74, .82).map(name); return out;
   }
   // 衣服上的图案：从坐姿图里取头的部分，做成圆形徽章
   function badge(p) {
     const c = canvas(220, 220), x = ctx(c), e = p.eyes, gap = e ? hypot(e[0][0] - e[1][0], e[0][1] - e[1][1]) : p.open.width * .27, mx = e ? (e[0][0] + e[1][0]) / 2 : p.open.width * .4, my = (e ? (e[0][1] + e[1][1]) / 2 : p.open.height * .33) + gap * .05, r = min(gap * 1.8, p.open.width * .62);
     x.beginPath(); x.arc(110, 110, 102, 0, 7); x.fillStyle = '#fff3df'; x.fill(); x.save(); x.clip(); x.imageSmoothingQuality = 'high'; const s = 104 / r; x.drawImage(p.open, 110 - mx * s, 110 - my * s, p.open.width * s, p.open.height * s); x.restore(); x.lineWidth = 9; x.strokeStyle = INK; x.stroke(); return c;
   }
-  return { cut, findEyes, findMouth, guess, person, pose, badge };
+  return { cut, findEyes, findMouth, guess, person, pose, coat, badge };
 })();

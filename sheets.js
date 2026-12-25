@@ -164,7 +164,9 @@ const Sheets = (() => {
     for (const id in poses) { const p = poses[id], r = id === 'sit' ? 1 : id === 'walk' ? rate(p) || 1 : rate(p) ? min(table * 1.15, max(table * .87, rate(p))) : table; p.unit = p.scale * r; delete p.gap; delete p.scale; }
     const mark = (c, person) => { const e = Cutout.findEyes(c, true), m = { ...(e || Cutout.guess(c, 'me')), blink: !!e, flip: false, size: 1 }; if (person) { const q = Cutout.findMouth(c, m.eyes); Object.assign(m, { mouth: q.at, mouthW: q.w, mouthH: q.h }); } return m; };
     const face = Cutout.cut(lift(got.pet.c, got.pet.P, cells[5]).img), me = Cutout.cut(lift(got.me.c, got.me.P, order(got.me.P.list)[0]).img), cloth = info.cloth || sweater(got.pair), band = info.collar ?? collar(got.pair, got.pet);
-    return { owner: info.owner || '我', pet: info.pet || '宠物', kind: info.kind || 'other', clothes: { cloth, shade: shade(cloth), trim: '#fff3df' }, collar: band, person: Cutout.person(me, mark(me.img, true)), petHead: Cutout.person(face, mark(face.img, false), true), walker: walker(got.me, got.pair), poses, badge: Cutout.badge(poses.sit) };
+    return { owner: info.owner || '我', pet: info.pet || '宠物', kind: info.kind || 'other', clothes: { cloth, shade: shade(cloth), trim: '#fff3df' }, collar: band, person: Cutout.person(me, mark(me.img, true)), petHead: Cutout.person(face, mark(face.img, false), true), walker: walker(got.me, got.pair), poses, badge: Cutout.badge(poses.sit), coat: Cutout.coat(poses.sit) };
   }
-  return { classify, build, shade };
+  // 走路那张头要在右边。画反了不能左右翻过来用，不然两边不一样的花纹就反了
+  function reversed(got) { const q = got.P.list[0], cut = Cutout.cut(lift(got.c, got.P, q).img).img, e = Cutout.findEyes(cut, false); return !!e && (e.eyes[0][0] + e.eyes[1][0]) / 2 < cut.width * .45; }
+  return { classify, build, shade, reversed };
 })();

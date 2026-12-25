@@ -15,20 +15,21 @@
     <h2><i>1</i>放两张照片</h2>
     <div class="photos">
       <label class="photo" id="tileMe"><input type="file" id="photoMe" accept="image/*"><img alt="" hidden><b>主人</b><span>一个人，正脸</span></label>
-      <label class="photo" id="tilePet"><input type="file" id="photoPet" accept="image/*"><img alt="" hidden><b>宠物</b><span>一只，拍到全身</span></label>
+      <label class="photo" id="tilePet"><input type="file" id="photoPet" accept="image/*"><img alt="" hidden><b>宠物</b><span>一只，拍到全身，花纹清楚</span></label>
       <div class="facts">
         <fieldset id="kind"><legend>宠物是</legend><label><input type="radio" name="kind" value="dog"><span>狗</span></label><label><input type="radio" name="kind" value="cat"><span>猫</span></label><label><input type="radio" name="kind" value="other"><span>其他</span></label></fieldset>
         <label class="field">宠物的名字<input id="petName" maxlength="12" autocomplete="off"></label>
         <label class="field">主人的名字<input id="ownerName" maxlength="12" autocomplete="off" placeholder="可以不填"></label>
       </div>
     </div>
+    <div class="more"><label class="button">再加几张宠物照片（选填）<input type="file" id="photoMore" accept="image/*" multiple></label><span id="moreList"></span><span id="moreTip">侧面、背面、另一边脸，最多 3 张，花纹会画得更准</span></div>
     <fieldset class="ways" id="ways"><legend>谁来画</legend>
       <label><input type="radio" name="way" value="api" checked><span><b>接口</b>一对约 0.17 美元，画坏重画会多一些</span></label>
       <label><input type="radio" name="way" value="gem"><span><b>程序操作我的 Gemini</b>不另外花钱，但有账号风险</span></label>
     </fieldset>
     <div class="risk" id="risk" hidden>
       <p><b>Google 的条款不允许程序自动操作 Gemini 网页。</b>严重或多次违规，可能停用你的整个 Google 账号，包括邮箱。</p>
-      <div id="install"><p>要先装一次插件：</p><ol><li><button id="helper" type="button">下载插件</button>，双击解压，把文件夹放在不会删掉的地方</li><li>在 Chrome 打开 <kbd>chrome://extensions</kbd>，打开右上角的“开发者模式”</li><li>点“加载已解压的扩展程序”，选“桌宠助手”文件夹，再刷新这个页面</li></ol></div>
+      <div id="install"><p id="old" hidden><b>插件有新版，要换一次。</b>先在 chrome://extensions 里移除旧的，再照下面装。</p><p>要先装一次插件：</p><ol><li><button id="helper" type="button">下载插件</button>，双击解压，把文件夹放在不会删掉的地方</li><li>在 Chrome 打开 <kbd>chrome://extensions</kbd>，打开右上角的“开发者模式”</li><li>点“加载已解压的扩展程序”，选“桌宠助手”文件夹，再刷新这个页面</li></ol></div>
       <p id="installed" hidden>插件已装好。画图时会开一个 Gemini 小窗口，画完自动关掉，中间别关它。要登录、要验证或额度用完时会停下来。</p>
     </div>
     <button class="main big" id="go" type="button" hidden>开始画</button>

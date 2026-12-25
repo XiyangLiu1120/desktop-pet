@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "桌宠助手",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "在桌宠制作台里点“开始画”后，用你自己登录的 Gemini 画图，再把图送回制作台。",
   "minimum_chrome_version": "116",
   "permissions": [],

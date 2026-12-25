@@ -13,7 +13,7 @@ chrome.runtime.onConnect.addListener(port => {
 
 async function draw(m) {
   if (job) return site?.postMessage({ id: m.id, code: 'gem-busy' });
-  job = { id: m.id, prompt: m.prompt, image: m.image, sent: false }; timer = setTimeout(() => finish({ code: 'gem-slow' }), 300000);
+  job = { id: m.id, prompt: m.prompt, images: m.images, sent: false }; timer = setTimeout(() => finish({ code: 'gem-slow' }), 300000);
   try {
     if (tab !== null) await chrome.tabs.update(tab, { url: HOME }).catch(() => { tab = null; });
     if (tab === null) tab = (await (opening = chrome.windows.create({ url: HOME, focused: false, width: 1000, height: 800 }))).tabs[0].id;   // 单独的小窗口，不挡着制作台
@@ -32,7 +32,7 @@ chrome.tabs.onRemoved.addListener(id => { if (id === tab) { tab = null; finish({
 chrome.runtime.onMessage.addListener((m, from, answer) => { Promise.resolve(opening).catch(() => {}).then(() => hear(m, from, answer)); return true; });
 function hear(m, from, answer) {
   if (from.tab?.id !== tab || !job) { answer(null); return; }
-  if (m.type === 'hello') { if (job.sent) { answer(null); finish({ code: 'gem-lost' }); return; } job.sent = true; answer({ prompt: job.prompt, image: job.image }); return; }
+  if (m.type === 'hello') { if (job.sent) { answer(null); finish({ code: 'gem-lost' }); return; } job.sent = true; answer({ prompt: job.prompt, images: job.images }); return; }
   answer(null);
   if (m.type === 'ping') site?.postMessage({ ping: true });
   else if (m.type === 'done') m.image ? finish({ image: m.image }) : m.src ? load(m.src) : finish({ code: m.code });
