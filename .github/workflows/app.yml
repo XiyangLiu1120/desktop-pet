@@ -40,7 +40,13 @@ jobs:
         if: matrix.name == 'mac'
         run: |
           { hdiutil attach out/desktop-pet.dmg -mountpoint /tmp/dmg -nobrowse; cp -R /tmp/dmg/*.app /tmp/; app=$(ls -d /tmp/*.app); codesign --verify --deep --strict --verbose=2 "$app"; lipo -archs "$app/Contents/MacOS/"*
-          PET_SHOT="$PWD/../shot-mac.png" "$app/Contents/MacOS/MyDesktopPet" "$PWD/test.deskpet" & p=$!; sleep 25; kill $p 2>/dev/null; } 2>&1 | tee -a ../log-mac.txt || true
+          bin="$app/Contents/MacOS/MyDesktopPet"; run() { perl -e 'alarm 40; exec @ARGV' "$@"; }
+          echo '没有权限：应出现说明窗口'; PET_WINDOW=allow PET_SHOT="$PWD/../shot-mac-allow.png" run "$bin" "$PWD/test.deskpet"
+          echo '有权限：先没有，打开后应自动接上并收到按键'; rm -rf /Applications/MyDesktopPet.app; cp -R "$app" /Applications/; bin=/Applications/MyDesktopPet.app/Contents/MacOS/MyDesktopPet
+          PET_WAIT=22000 PET_SHOT="$PWD/../shot-mac.png" run "$bin" "$PWD/test.deskpet" & p=$!; sleep 7
+          sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,indirect_object_identifier) VALUES ('kTCCServiceAccessibility','io.github.xiyangliu1120.desktoppet',0,2,3,1,'UNUSED');"; sudo killall tccd; sleep 6
+          for k in a s d f; do osascript -e "tell application \"System Events\" to keystroke \"$k\""; done; screencapture -x ../shot-mac-screen.png; wait $p
+          echo '权限中途被收回：应停止监听，系统键鼠不受影响'; PET_WAIT=14000 PET_SHOT="$PWD/../shot-mac-off.png" run "$bin" "$PWD/test.deskpet" & p=$!; sleep 6; tccutil reset Accessibility io.github.xiyangliu1120.desktoppet; wait $p; } 2>&1 | tee -a ../log-mac.txt || true
       - name: 发布
         if: always()
         working-directory: .

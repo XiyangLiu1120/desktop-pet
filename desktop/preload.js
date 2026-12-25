@@ -7,5 +7,7 @@ contextBridge.exposeInMainWorld('petHost', {
   character: () => ipcRenderer.invoke('character'),
   open: file => ipcRenderer.invoke('open-file', webUtils.getPathForFile(file)),
   pick: () => ipcRenderer.invoke('pick'),
+  outside: () => ipcRenderer.invoke('outside'),
+  allow: () => ipcRenderer.invoke('allow'),
   site: () => ipcRenderer.send('site'),
 });
