@@ -31,7 +31,7 @@ export default {
 
     if (Number(request.headers.get('content-length') || 0) > MAX_BODY) return fail(413, 'too-big');
     const body = await request.text(); if (body.length > MAX_BODY) return fail(413, 'too-big');
-    const images = body.split('\n'); if (images.length > MAX_IMAGES || !images.every(s => s.length > 100 && PART.test(s))) return fail(400, 'bad-image');
+    const images = body.split('\n'), note = images.at(-1).startsWith('!') ? words(images.pop().slice(1)) : ''; if (!images.length || images.length > MAX_IMAGES || !images.every(s => s.length > 100 && PART.test(s))) return fail(400, 'bad-image');
 
     let settings; try { const r = await fetch(env.SETTINGS_URL, { cf: { cacheTtl: 120, cacheEverything: true } }); if (!r.ok) throw 0; settings = await r.json(); } catch { return fail(503, 'settings'); }
     const step = url.searchParams.get('step') || '', prompt = Object.hasOwn(settings.prompts, step) ? settings.prompts[step] : null;
@@ -40,7 +40,7 @@ export default {
     const day = new Date().toISOString().slice(0, 10), left = await counter.take(day, who, Number(env.MAX_PER_DAY), Number(env.MAX_PER_VISITOR));
     if (left < 0) return fail(429, left === -1 ? 'day-full' : 'visitor-full');
 
-    const json = '{"contents":[{"role":"user","parts":[' + images.map(s => `{"inline_data":{"mime_type":"image/jpeg","data":"${s}"}}`).join(',') + ',' + JSON.stringify({ text: prompt })
+    const json = '{"contents":[{"role":"user","parts":[' + images.map(s => `{"inline_data":{"mime_type":"image/jpeg","data":"${s}"}}`).join(',') + ',' + JSON.stringify({ text: note ? `${prompt}\n上次画得不对的地方：「${note}」。这次照着改好，其余要求都不变，仍然以原照片为准。` : prompt })
       + ']}],"generationConfig":' + JSON.stringify({ responseModalities: ['TEXT', 'IMAGE'], imageConfig: { aspectRatio: settings.aspect, imageSize: '1K' } }) + '}';
     let r; try { r = await fetch(`${env.GEMINI_BASE || 'https://generativelanguage.googleapis.com'}/v1beta/models/${settings.model}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY }, body: json }); } catch { await counter.back(day, who); return fail(502, 'gemini'); }
     if (r.ok) return new Response(r.body, { headers: { ...headers, 'content-type': 'application/json', 'x-left': String(left) } });
@@ -59,6 +59,7 @@ async function works(env) {
   try { const { model } = await (await fetch(env.SETTINGS_URL)).json(); if (!MODEL.test(model)) return 0; const r = await fetch(`${env.GEMINI_BASE || 'https://generativelanguage.googleapis.com'}/v1beta/models/${model}`, { headers: { 'x-goog-api-key': env.GEMINI_API_KEY } }); await r.body?.cancel(); checked = { at: Date.now(), status: r.status }; } catch { return 0; }
   return checked.status;
 }
+const words = s => decode(s).replace(/[\u0000-\u001f「」]/g, ' ').trim().slice(0, 120);   // 重画时写的一句“哪里不对”
 const decode = s => { try { return decodeURIComponent(s); } catch { return s; } };
 const digest = s => crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
 const hash = async s => [...new Uint8Array(await digest(s))].slice(0, 12).map(b => b.toString(16).padStart(2, '0')).join('');

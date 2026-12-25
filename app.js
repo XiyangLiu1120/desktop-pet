@@ -65,7 +65,7 @@ const DRAW = fetch('draw.json').then(r => r.json()); DRAW.catch(() => {});
 const jpeg = c => c.toDataURL('image/jpeg', .9), helper = () => document.documentElement.dataset.petHelper, helped = () => !!helper() && helper() !== '1.0.0';   // 装了 helper/ 里的插件；1.0.0 一次只能传一张图，要换新的
 let turn = Promise.resolve(), asked = 0;
 const byHelper = (kind, refs, live) => turn = turn.catch(() => {}).then(async () => {   // 一次只画一张；一张停了，后面的也不画
-  if (!live() || halted) throw oops(halted || 'stopped'); const id = ++asked, prompt = (await DRAW).prompts[kind];
+  if (!live() || halted) throw oops(halted || 'stopped'); const id = ++asked, prompt = (await DRAW).prompts[kind] + (note && note.kind === kind ? `\n上次画得不对的地方：「${note.text}」。这次照着改好，其余要求都不变，仍然以原照片为准。` : '');
   return new Promise((ok, no) => {
     const end = (f, v) => { removeEventListener('message', hear); clearTimeout(late); f(v); }, late = setTimeout(() => { halted = 'gem-slow'; end(no, oops(halted)); }, 330000);
     const hear = e => { const m = e.data; if (e.source !== window || m?.from !== 'pet-helper' || m.id && m.id !== id) return; if (m.code) { halted = m.code; return end(no, oops(m.code)); } if (/^data:image\//.test(m.image)) end(ok, fetch(m.image).then(r => r.blob())); };
@@ -73,9 +73,10 @@ const byHelper = (kind, refs, live) => turn = turn.catch(() => {}).then(async ()
   });
 });
 let halted = '';
+let note = '';   // 重画时写的“哪里不对”，只用在点重画的那一张上
 async function ask(kind, refs, live) {
   if (way === 'gem') return byHelper(kind, refs, live);
-  let r; try { r = await fetch(`${CONFIG.api}/draw?step=${kind}`, { method: 'POST', headers: { 'content-type': 'text/plain', 'x-invite': encodeURIComponent(invite) }, body: refs.map(c => jpeg(c).split(',')[1]).join('\n'), signal: AbortSignal.timeout(180000) }); } catch { throw oops('net'); }
+  let r; try { r = await fetch(`${CONFIG.api}/draw?step=${kind}`, { method: 'POST', headers: { 'content-type': 'text/plain', 'x-invite': encodeURIComponent(invite) }, body: [...refs.map(c => jpeg(c).split(',')[1]), ...(note && note.kind === kind ? ['!' + encodeURIComponent(note.text)] : [])].join('\n'), signal: AbortSignal.timeout(180000) }); } catch { throw oops('net'); }
   if (!r.ok) throw oops((await r.json().catch(() => ({}))).code || 'gemini');
   const p = ((await r.json()).candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.inlineData || p.inline_data).filter(Boolean).at(-1); if (!p) throw oops('refused');
   return (await fetch(`data:${p.mimeType || p.mime_type};base64,${p.data}`)).blob();
@@ -99,7 +100,7 @@ async function start() {   // 已经画好的不重画，断了可以接着来
   } catch (e) { if (!live()) return; if (!e.code) console.error(e); $('keyBox').hidden = e.code !== 'invite'; say((WHY[e.code] || '出了点问题。') + (e.code === 'invite' ? '' : '再点一次会接着画，画好的不重画。'), true); }
   finally { if (way === 'gem' && live() && !halted) window.postMessage({ from: 'pet-studio', type: 'end' }, location.origin); if (live()) { run++; doing.clear(); refresh(); } }
 }
-$('go').onclick = start;
+$('go').onclick = () => { note = ''; start(); };
 function choose(v) {   // 默认用接口；另一种要自己选
   way = v; auto = way === 'gem' ? helped() : api; document.querySelector(`[name=way][value=${way}]`).checked = true; $('risk').hidden = way !== 'gem'; $('install').hidden = helped(); $('old').hidden = !helper() || helped(); $('installed').hidden = !helped();
   $('privacy').textContent = auto ? '点“开始画”后，照片会发给 Google Gemini 画图。这个网站不保存照片，画好的图只存在这个浏览器里。' : '照片和图片只存在这个浏览器里，不会上传到这个网站。'; $('manual').open = way === 'api' && !api;
@@ -149,9 +150,10 @@ const keepInfo = () => store.set('info', info);
 function refresh() {
   const going = doing.size > 0; $('go').hidden = !auto || KINDS.every(k => pics[k]); for (const r of document.querySelectorAll('[name=way]')) r.disabled = going; $('go').disabled = going || !photos.me || !photos.pet; $('go').textContent = going ? '正在画……' : pics.pair ? '接着画' : '开始画';
   const ready = photos.me && photos.pet; $('copy1').disabled = !ready; $('text1').disabled = !ready; $('copy2').disabled = !pics.pair; $('turn1').classList.toggle('now', !!ready && !pics.pair); $('turn2').classList.toggle('now', !!pics.pair && !KINDS.every(k => pics[k]));
+  $('wrong').hidden = !auto || !pics.pair || going;
   for (const s of document.querySelectorAll('.slot')) {
     const k = s.dataset.kind, p = pics[k]; s.classList.toggle('doing', doing.has(k)); for (const b of s.querySelectorAll('button')) b.disabled = doing.size > 0; if (s.pic === p?.blob) continue; s.pic = p?.blob; s.querySelectorAll('img,button').forEach(n => n.remove()); s.classList.toggle('has', !!p); if (!p) continue;
-    const c = el('canvas', { width: 320, height: Math.round(320 * p.got.c.height / p.got.c.width) }); c.getContext('2d').drawImage(p.got.c, 0, 0, c.width, c.height); const b = el('button', { type: 'button', textContent: auto ? k === 'pair' ? '不像，重画' : '重画' : '复制重画指令', disabled: doing.size > 0 }); b.onclick = () => { if (!auto) return copyText(b, GEMINI.then(g => again(g, k))); for (const x of k === 'pair' ? KINDS : k === 'walk' ? ['walk', 'body'] : [k]) forget(x); start(); }; s.prepend(el('img', { src: c.toDataURL('image/jpeg', .8), alt: LABEL[k] })); s.append(b);
+    const c = el('canvas', { width: 320, height: Math.round(320 * p.got.c.height / p.got.c.width) }); c.getContext('2d').drawImage(p.got.c, 0, 0, c.width, c.height); const b = el('button', { type: 'button', textContent: auto ? k === 'pair' ? '不像，重画' : '重画' : '复制重画指令', disabled: doing.size > 0 }); b.onclick = () => { if (!auto) return copyText(b, GEMINI.then(g => again(g, k))); for (const x of k === 'pair' ? KINDS : k === 'walk' ? ['walk', 'body'] : [k]) forget(x); const text = $('note').value.trim(); note = text ? { kind: k, text } : ''; $('note').value = ''; start(); }; s.prepend(el('img', { src: c.toDataURL('image/jpeg', .8), alt: LABEL[k] })); s.append(b);
   }
 }
 function show(c) { one.load(c, 'pet'); two.load(c, 'both'); }

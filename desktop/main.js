@@ -75,7 +75,7 @@ ipcMain.on('drag', (_, on) => {
 });
 
 /* ---------- 形象文件 ---------- */
-const PICS = ['open', 'none', 'chin', 'closed', 'badge', 'l0', 'l1', 'l2', 'l3', 'g', 'gc', 's', 'sc', 'b', 'bc', 'p', 'u'];
+const PICS = ['open', 'none', 'chin', 'closed', 'badge', 'l0', 'l1', 'l2', 'l3', 'torso', 'arm0', 'arm1', 'up', 'upc', 'leg', 'g', 'gc', 's', 'sc', 'b', 'bc', 'p', 'u'];
 const mineFile = () => path.join(app.getPath('userData'), 'character.deskpet');
 function readPet(file) {   // 只收网站做出来的那种文件：图片必须是内嵌图片
   try {

@@ -135,7 +135,40 @@ const Sheets = (() => {
     const side = (c, a, z, right) => { const d = ctx(c).getImageData(0, 0, W, T).data; let best = null; for (let y = round(gy + H * a); y < gy + H * z; y++) for (let x = right ? W - 1 : 0; x >= 0 && x < W; x += right ? -1 : 1) if (d[(y * W + x) * 4 + 3] > 200) { if (!best || (right ? x > best[0] : x < best[0])) best = [x, y]; break; } return best; };
     const S = H / 780, inR = n => { const p = side(o[n], .55, .85, true); return [p[0] - 28 * S, p[1]]; }, inL = n => { const p = side(o[n], .55, .85, false); return [p[0] + 28 * S, p[1]]; }, pm = side(o.p, .4, .72, true);
     o.hand = { g: inR('g'), s: inR('s'), b: inR('b') }; o.fist = o.hand.s; o.back = inL('g'); o.palm = [pm[0] - 45 * S, pm[1] + 12 * S];
-    const e = Cutout.findEyes(o.u, true)?.eyes || Cutout.guess(o.u, 'me').eyes; o.eye = [(e[0][0] + e[1][0]) / 2, (e[0][1] + e[1][1]) / 2]; o.gap = gap(e); o.foot = [off.u[0] + headX(src.u), gy + H]; o.tall = H * .96; return o;
+    const e = Cutout.findEyes(o.u, true)?.eyes || Cutout.guess(o.u, 'me').eyes; o.eye = [(e[0][0] + e[1][0]) / 2, (e[0][1] + e[1][1]) / 2]; o.gap = gap(e); o.foot = [off.u[0] + headX(src.u), gy + H]; o.tall = H * .96;
+    const L2 = stride(o, { W, T, H, gy, cloth: sweater(pair) }); if (L2) Object.assign(o, L2); return o;
+  }
+  // 走路：上半身用转过头来的那张，去掉腿；腿用定稿里站着的那条，两条腿由动画一前一后地迈
+  function stride(o, { W, T, H, gy, cloth }) {
+    const C = [1, 3, 5].map(i => parseInt(cloth.slice(i, i + 2), 16)), get = c => ctx(c).getImageData(0, 0, W, T), far = (d, i, c) => max(abs(d[i] - c[0]), abs(d[i + 1] - c[1]), abs(d[i + 2] - c[2])), shirt = (d, i) => { const v = far(d, i, C); return v < 40 && v < far(d, i, col); }, jeans = (d, i) => { const v = far(d, i, col); return v < 46 && v <= far(d, i, C); }, sole = gy + H - 1, L = max(3, round(H * .009));
+    // 站着的那张：从脚往上，找两条腿分开的地方
+    const u = get(o.u).data, runs = y => { const r = []; let a = -1; for (let x = 0; x <= W; x++) { const v = x < W && u[(y * W + x) * 4 + 3] > 128; if (v && a < 0) a = x; else if (!v && a >= 0) { if (x - a > H * .02) r.push([a, x]); a = -1; } } return r; };
+    let y0 = round(sole - H * .05), two = null; for (let y = round(sole - H * .02); y > sole - H * .09 && !two; y--) { const r = runs(y); if (r.length === 2) { two = r; y0 = y; } }
+    if (!two) { let r = null; for (let y = round(sole - H * .04); y > sole - H * .1 && !r; y--) { const q = runs(y); if (q.length === 1) r = [y, q[0]]; } if (!r) return null; y0 = r[0]; const m = round((r[1][0] + r[1][1]) / 2); two = [[r[1][0], m], [m, r[1][1]]]; }
+    let crotch = y0; const cut0 = (two[0][1] + two[1][0]) / 2, line = new Map(); let q = two[1]; for (let y = y0; y > sole - H * .3; y--) { const r = runs(y).filter(([a, b]) => b > q[0] && a < q[1]); if (r.length !== 1 || r[0][0] < cut0 - H * .02 || r[0][1] - r[0][0] > (two[1][1] - two[1][0]) * 1.6) break; q = r[0]; line.set(y, q); crotch = y; }
+    const open = y0 - crotch > H * .03, right = q[1]; if (!open) { crotch = y0; line.clear(); }
+    // 裤子颜色和毛衣下摆的高度
+    const legMid = round((q[0] + q[1]) / 2), col = [0, 1, 2].map(k => { const v = []; for (let y = crotch; y > crotch - H * .05; y--) for (let x = legMid - 3; x < legMid + 4; x++) v.push(u[(y * W + x) * 4 + k]); return median(v); });
+    const hemOf = (d, x0, x1) => { const v = []; for (let x = round(x0); x < x1; x++) { let e = -1; for (let y = round(gy + H * .5); y < sole - H * .05; y++) if (d[(y * W + x) * 4 + 3] > 200 && shirt(d, (y * W + x) * 4)) e = y; if (e > 0) v.push(e); } return v.length > 5 ? median(v) : 0; }, mid = (two[0][0] + two[1][1]) / 2, hem = hemOf(u, mid - H * .06, mid + H * .06); if (!hem || sole - hem < H * .1) return null;
+    // 一条腿：分叉以下照抄，分叉以上把最上面那几行往上接到衣服里面
+    const top = round(hem - H * .05), lx0 = max(0, min(...[...line.values()].map(r => r[0]), q[0]) - 3), wide = q[1] - q[0], foot = canvas(W, sole - top + 3), fx = ctx(foot), base = min(crotch + round(H * .012), y0);
+    fx.save(); fx.beginPath(); fx.rect(max(cut0, lx0 - H * .03), base - top, W, sole - base + 4); fx.clip(); fx.drawImage(o.u, 0, -top); fx.restore();
+    if (!open) { fx.globalCompositeOperation = 'source-atop'; fx.fillStyle = '#3c2318'; fx.fillRect(cut0, 0, L, foot.height); fx.globalCompositeOperation = 'source-over'; }
+    const r = line.get(base) || q; for (let y = 0; y < base - top; y++) fx.drawImage(foot, 0, base - top + 1, W, 1, 0, y, W, 1);
+    const hands = [], leg = foot, hip = [(r[0] + r[1]) / 2, hem + H * .02], ankle = sole - H * .055;
+    // 上半身：下摆以下的裤子和鞋去掉，手留着
+    const upper = c => {
+      const im = get(c), d = im.data, low = new Int32Array(W).fill(-1); for (let x = 0; x < W; x++) for (let y = round(gy + H * .5); y < hem + H * .05; y++) if (d[(y * W + x) * 4 + 3] > 200 && shirt(d, (y * W + x) * 4)) low[x] = y;
+      const raw = low.slice(); for (let x = 0; x < W; x++) if (raw[x] > hem - H * .07) low[x] = median([...raw.slice(max(0, x - 5), x + 6)].filter(v => v > hem - H * .07));   // 下摆理平
+      const under = new Uint8Array(W * T); for (let x = 0; x < W; x++) { const e = low[x] > hem - H * .07 ? low[x] : hem; for (let y = e + 1; y < T; y++) { const i = (y * W + x) * 4; if (d[i + 3] > 60 && jeans(d, i)) under[y * W + x] = 1; } }
+      const thin = spread(under.map(v => 1 - v), W, T, 3).map(v => 1 - v), B = blobs(thin, W, T).list.filter(Boolean).filter(b => b.y0 < hem + H * .12 && b.n > H * H * .0006), pants = new Uint8Array(W * T), id = blobs(thin, W, T).id, ok = new Set(B.map(b => b.i)); for (let p = 0; p < W * T; p++) if (ok.has(id[p])) pants[p] = 1;
+      const wipe = spread(pants, W, T, 3 + L); let bottom = 0; for (let p = 0; p < W * T; p++) { const x = p % W, y = (p - x) / W; if (wipe[p] && low[x] > hem - H * .07 && y <= low[x] + L) wipe[p] = 0; if (wipe[p] || y > hem + H * .17) d[p * 4 + 3] = 0; }
+      const on = new Uint8Array(W * T); for (let p = 0; p < W * T; p++) on[p] = d[p * 4 + 3] > 60 ? 1 : 0; const K = blobs(on, W, T), big = K.list.filter(Boolean).reduce((a, b) => b.n > a.n ? b : a); for (let p = 0; p < W * T; p++) if (K.id[p] !== big.i) d[p * 4 + 3] = 0;
+      const n = canvas(W, T); ctx(n).putImageData(im, 0, 0); return { n, ok: B.length > 0, low };
+    }, A = upper(o.g), Z = upper(o.gc); if (!A.ok || !Z.ok) return null;
+    // 上半身的腰在哪：裤子那几列的中间
+    let a = W, b = 0; const G = get(o.g).data; for (let x = 0; x < W; x++) { const y = round(max(hem, A.low[x]) + H * .03), i = (y * W + x) * 4; if (G[i + 3] > 200 && jeans(G, i)) { a = min(a, x); b = max(b, x); } } if (b - a < H * .04) return null;
+    return { up: A.n, upc: Z.n, leg, step: { top, hip, ankle, sole, waist: [(a + b) / 2, hem], wide, half: (b - a) / 2 } };
   }
   // 毛衣颜色：肚子那一段里最多的颜色
   function sweater(pair) {
@@ -164,9 +197,18 @@ const Sheets = (() => {
     for (const id in poses) { const p = poses[id], r = id === 'sit' ? 1 : id === 'walk' ? rate(p) || 1 : rate(p) ? min(table * 1.15, max(table * .87, rate(p))) : table; p.unit = p.scale * r; delete p.gap; delete p.scale; }
     const mark = (c, person) => { const e = Cutout.findEyes(c, true), m = { ...(e || Cutout.guess(c, 'me')), blink: !!e, flip: false, size: 1 }; if (person) { const q = Cutout.findMouth(c, m.eyes); Object.assign(m, { mouth: q.at, mouthW: q.w, mouthH: q.h }); } return m; };
     const face = Cutout.cut(lift(got.pet.c, got.pet.P, cells[5]).img), me = Cutout.cut(lift(got.me.c, got.me.P, order(got.me.P.list)[0]).img), cloth = info.cloth || sweater(got.pair), band = info.collar ?? collar(got.pair, got.pet);
-    return { owner: info.owner || '我', pet: info.pet || '宠物', kind: info.kind || 'other', clothes: { cloth, shade: shade(cloth), trim: '#fff3df' }, collar: band, person: Cutout.person(me, mark(me.img, true)), petHead: Cutout.person(face, mark(face.img, false), true), walker: walker(got.me, got.pair), poses, badge: Cutout.badge(poses.sit), coat: Cutout.coat(poses.sit) };
+    const { sleeves, ...coat } = Cutout.coat(poses.sit) || {};
+    return { owner: info.owner || '我', pet: info.pet || '宠物', kind: info.kind || 'other', clothes: { cloth, shade: shade(cloth), trim: '#fff3df' }, collar: band, person: Cutout.person(me, mark(me.img, true)), petHead: worker(poses.sit, face, mark(face.img, false), sleeves), walker: walker(got.me, got.pair), poses, badge: Cutout.badge(poses.sit), coat };
+  }
+  // 宠物自己上班时的头和身子。身子和头同一张图，只在画面里分两层
+  function worker(sit, face, m, sleeves) {
+    const b = m.blink ? Cutout.bust(sit, face.img, m.eyes) : null; if (!b) return Cutout.person(face, m, true);
+    if (b.turned) {
+      const head = Cutout.person(face, m, true), s = head.open.width / face.img.width; head.torso = b.torso; head.torsoK = s / b.k; head.torsoAt = [head.pivot[0] / head.torsoK - b.neck, -b.oy]; (sleeves || []).forEach((c, i) => { if (c) head['arm' + i] = c; }); return head;
+    }
+    const head = Cutout.person({ img: b.head }, { eyes: b.eyes, r: b.r, blink: true }, true); head.torso = b.torso; head.torsoAt = [-b.at[0], -b.at[1]]; head.torsoK = head.open.width / b.head.width; (sleeves || []).forEach((c, i) => { if (c) head['arm' + i] = c; }); return head;
   }
   // 走路那张头要在右边。画反了不能左右翻过来用，不然两边不一样的花纹就反了
   function reversed(got) { const q = got.P.list[0], cut = Cutout.cut(lift(got.c, got.P, q).img).img, e = Cutout.findEyes(cut, false); return !!e && (e.eyes[0][0] + e.eyes[1][0]) / 2 < cut.width * .45; }
-  return { classify, build, shade, reversed };
+  return { classify, build, shade, reversed, worker };
 })();

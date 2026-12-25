@@ -54,6 +54,7 @@ const Cutout = (() => {
       const spill = spillAt(i);
       a[p] = spill > bg.full * .75 ? 0 : 1 - min(1, max(0, (spill - 14) / (bg.full * .75 - 14)));
       if (spill > 5) { if (bg.k > 0) d[i + 1] = max(d[i], d[i + 2]); else { d[i] = min(d[i], d[i + 1] + 5); d[i + 2] = min(d[i + 2], d[i + 1] + 5); } }
+      if (bg.k > 0 && a[p]) { const v = (d[i] + d[i + 1] + d[i + 2]) / 3; if (v < 95 && d[i + 1] > d[i + 2] + 8 && d[i + 1] > d[i] * .78) { d[i] = v * 1.55; d[i + 1] = v * .85; d[i + 2] = v * .6; } }   // 描边被绿底染成了墨绿，换回深棕
       }
     } else {   // 白底之类：只从外往里去掉相近的颜色，主体里面同色的地方保留
       const dist = i => max(abs(d[i] - bg.c[0]), abs(d[i + 1] - bg.c[1]), abs(d[i + 2] - bg.c[2])), like = new Uint8Array(N); for (let p = 0; p < N; p++) like[p] = dist(p * 4) < 34 ? 1 : 0;
@@ -71,11 +72,11 @@ const Cutout = (() => {
     const near = grow(keep, w, h, 3); let x0 = w, y0 = h, x1 = 0, y1 = 0;
     for (let p = 0; p < N; p++) { if (!near[p]) a[p] = 0; if (a[p] > .3) { const X = p % w, Y = (p - X) / w; x0 = min(x0, X); x1 = max(x1, X); y0 = min(y0, Y); y1 = max(y1, Y); } }
     const touch = bg.type !== 'clear' && (x0 < 3 || y0 < 3 || x1 > w - 4 || y1 > h - 4); if (touch) note.push('主体碰到了图片边缘，可能被裁掉了一部分。');
-    // 半透明的边缘换成旁边实心处的颜色，不留绿边
+    // 半透明的边缘换成最近的实心处的颜色，不留绿边
     const src = d.slice();
     for (let p = 0; p < N; p++) if (a[p] > 0 && a[p] < .97 && bg.type !== 'clear') {
       const X = p % w, Y = (p - X) / w; let r = 0, q = 0, b = 0, n = 0;
-      for (let v = max(0, Y - 3); v <= min(h - 1, Y + 3); v++) for (let u = max(0, X - 3); u <= min(w - 1, X + 3); u++) { const s = v * w + u; if (a[s] >= .97) { r += src[s * 4]; q += src[s * 4 + 1]; b += src[s * 4 + 2]; n++; } }
+      for (let z = 1; z < 4 && !n; z++) for (let v = max(0, Y - z); v <= min(h - 1, Y + z); v++) for (let u = max(0, X - z); u <= min(w - 1, X + z); u++) { const s = v * w + u; if (a[s] >= .97) { r += src[s * 4]; q += src[s * 4 + 1]; b += src[s * 4 + 2]; n++; } }
       if (n) { d[p * 4] = r / n; d[p * 4 + 1] = q / n; d[p * 4 + 2] = b / n; }
     }
     for (let p = 0; p < N; p++) d[p * 4 + 3] = round(a[p] * 255);
@@ -240,14 +241,56 @@ const Cutout = (() => {
     const ok = i => d[i + 3] > 250 && d[i] + d[i + 1] + d[i + 2] > 60, line = i => lum(d, i) < 75 && d[i] - d[i + 2] > 8;   // 描边是深棕色；黑毛偏灰，不算描边
     const most = (x0, y0, x1, y1) => { const n = new Map(); let all = 0; for (let y = max(0, round(y0)); y < min(h, y1); y++) for (let x = max(0, round(x0)); x < min(w, x1); x++) { const i = (y * w + x) * 4; if (!ok(i) || line(i)) continue; all++; const k = (d[i] >> 5) << 6 | (d[i + 1] >> 5) << 3 | d[i + 2] >> 5, v = n.get(k) || [0, 0, 0, 0]; v[0]++; for (let j = 0; j < 3; j++) v[j + 1] += d[i + j]; n.set(k, v); } if (all < 30) return null; const v = [...n.values()].sort((a, b) => b[0] - a[0])[0]; return v.slice(1).map(s => s / v[0]); };
     // 前脚：最下面一段里，靠头那边的两块，中间隔着描边
-    let feet = null; for (let f = .96; f > .8 && !feet; f -= .01) { const y = round(h * f), runs = []; let a = -1; for (let x = 0; x <= w; x++) { const i = (y * w + x) * 4, v = x < w && ok(i) && !line(i); if (v && a < 0) a = x; else if (!v && a >= 0) { if (x - a > gap * .22) runs.push([a, x]); a = -1; } } const near = runs.filter(([a, b]) => (a + b) / 2 > mx - gap * 1.5 && (a + b) / 2 < mx + gap * 1.7); if (near.length >= 2 && near[1][0] - near[0][1] < gap * 1.2) feet = near.slice(0, 2); }
+    const found = []; let feet = null, row = 0; for (let f = .97; f > .82; f -= .01) { const y = round(h * f), runs = []; let a = -1; for (let x = 0; x <= w; x++) { const i = (y * w + x) * 4, v = x < w && ok(i) && !line(i); if (v && a < 0) a = x; else if (!v && a >= 0) { if (x - a > gap * .22) runs.push([a, x]); a = -1; } } const near = runs.filter(([a, b]) => (a + b) / 2 > mx - gap * 1.5 && (a + b) / 2 < mx + gap * 1.7); if (near.length >= 2 && near[1][0] - near[0][1] < gap * 1.2) found.push([near.slice(0, 2), y]); }
+    // 两只前脚不一样高，最低那一行可能只碰到一只，把后脚错当前脚：取最靠左的那只已经出现的最低一行
+    const far = min(...found.map(([[q]]) => q[0] + q[1])), hit = found.find(([[q]]) => q[0] + q[1] < far + gap * .5); if (hit) [feet, row] = hit;
     const body = most(0, my + gap * 1.5, w, h * .93), out = { body: body && css(body), shade: body && css(body, .9) }; if (!feet) return out; const mid = (feet[0][1] + feet[1][0]) / 2, neck = my + gap * 1.7, at = (y0, y1) => feet.map(([a, b]) => most(a, h * y0, b, h * y1)), name = v => v && css(v);
-    out.chest = name(most(mid - gap * .3, neck, mid + gap * .3, neck + (h * .9 - neck) * .45)); out.paws = at(.89, .97).map(name); out.legs = at(.74, .82).map(name); return out;
+    out.chest = name(most(mid - gap * .3, neck, mid + gap * .3, neck + (h * .9 - neck) * .45)); out.paws = at(.89, .97).map(name); out.legs = at(.74, .82).map(name); out.sleeves = feet.map(f => sleeve(p, f, row, my + gap * 1.5)); return out;
+  }
+  // 宠物上班：头、脖子、胸口都从同一张坐姿图上切下来。没动的时候和原图一模一样，花纹自然对得上。
+  // 单独画的那张头（face）只用来认出头的边界。对不上时返回 null，还用原来的办法
+  function bust(sit, face, faceEyes) {
+    if (!sit.eyes) return null; const c = sit.open, w = c.width, h = c.height, g0 = e => hypot(e[1][0] - e[0][0], e[1][1] - e[0][1]), mid = e => [(e[0][0] + e[1][0]) / 2, (e[0][1] + e[1][1]) / 2], gap = g0(sit.eyes), [mx, my] = mid(sit.eyes), [fx, fy] = mid(faceEyes), k0 = gap / g0(faceEyes), src = ctx(c).getImageData(0, 0, w, h), d = src.data;
+    const place = (k, dx, dy, f = 1) => { const o = canvas(w * f, h * f); ctx(o).drawImage(face, (mx - fx * k + dx) * f, (my - fy * k + dy) * f, face.width * k * f, face.height * k * f); return ctx(o).getImageData(0, 0, o.width, o.height).data; };
+    const f = .25, W = round(w * f), H = round(h * f), small = canvas(W, H); ctx(small).drawImage(c, 0, 0, W, H); const sd = ctx(small).getImageData(0, 0, W, H).data, low = round((my + gap * .45) * f); let best = null;
+    for (const z of [.7, .78, .86, .9, .94, .98, 1.02, 1.06, 1.1, 1.14, 1.22]) for (let dy = -.16; dy < .17; dy += .04) for (let dx = -.24; dx < .25; dx += .04) { const m = place(k0 * z, dx * gap, dy * gap, W / w); let i = 0, u = 0; for (let y = 0; y < low; y++) for (let x = 0; x < W; x++) { const a = sd[(y * W + x) * 4 + 3] > 128, b = m[(y * W + x) * 4 + 3] > 128; if (a && b) i++; if (a || b) u++; } const v = i / u; if (!best || v > best.v) best = { v, z, dx, dy }; }
+    if (best.v < .55) return null; const turned = best.v < .84 || !petMouth(c, sit.eyes, sit.r).patch;   // 坐姿图里头是侧着的：头用正脸那张，脖子和身子用坐姿图
+    // 下巴：沿着头的下边缘，看上下挪多少时描边最深
+    const M = place(k0 * best.z, best.dx * gap, best.dy * gap), on = p => M[p * 4 + 3] > 128, edge = []; let x0 = w, x1 = 0; for (let x = 0; x < w; x++) for (let y = h - 1; y >= 0; y--) if (on(y * w + x)) { edge[x] = y; x0 = min(x0, x); x1 = max(x1, x); break; }
+    let chin = { v: -1, t: 0 }; for (let t = round(-gap * .22); t <= gap * .22; t++) { let n = 0, s = 0; for (let x = round(mx - gap * .7); x < mx + gap * .7; x++) { const y = (edge[x] ?? -99) + t, i = (y * w + x) * 4; if (y < 0 || y >= h || d[i + 3] < 200) continue; n++; s += max(0, 190 - lum(d, i)); } const v = n ? s / n - abs(t) / gap * 40 : -1; if (v > chin.v) chin = { v, t }; }
+    const line = max(2, round(gap * .035)), head = new Uint8Array(w * h), eyeY = my + gap * .35; for (let p = 0; p < w * h; p++) { const x = p % w, y = (p - x) / w; if (d[p * 4 + 3] < 8 || x < x0 - gap * .15 || x > x1 + gap * .15) continue; const cx = min(x1, max(x0, x)), end = (edge[cx] ?? 0) + chin.t * min(1, max(0, 1 - abs(x - mx) / (gap * 1.3)) * 2) + line; if (y < my || y <= end && (x >= x0 && x <= x1 || y < eyeY)) head[p] = 1; }
+    if (turned) { const y0 = (edge[round(mx)] ?? my + gap) + chin.t - gap * .3; for (let p = 0; p < w * h; p++) if (d[p * 4 + 3] > 8 && p / w < y0) head[p] = 1; }
+    const cut = (keep, soft) => { const o = canvas(w, h), im = ctx(o).createImageData(w, h); im.data.set(d); for (let p = 0; p < w * h; p++) if (!keep(p)) im.data[p * 4 + 3] = 0; ctx(o).putImageData(im, 0, 0); return o; }, top = cut(p => head[p]);
+    // 头下面补上脖子的毛：从露出来的地方往上接，头动的时候不会露出洞
+    const im = new ImageData(new Uint8ClampedArray(d), w, h), t = im.data, need = new Uint8Array(w * h), dark = i => lum(d, i) < 75 && d[i] - d[i + 2] > 8; for (let p = 0; p < w * h; p++) if (head[p]) { const x = p % w, y = (p - x) / w; if (y > my + gap * .3 && abs(x - mx) < gap * 1.25) need[p] = 1; else t[p * 4 + 3] = 0; }
+    for (let x = 0; x < w; x++) { let y = h - 1; while (y >= 0 && !need[y * w + x]) y--; if (y < 0) continue; let q = y + 1; const stop = min(h - 1, y + round(gap * .3)); while (q < stop && dark((q * w + x) * 4)) q++; const own = q < h && d[(q * w + x) * 4 + 3] > 200 && !dark((q * w + x) * 4); for (let u = y, n = 0; u >= 0 && need[u * w + x]; u--, n++) { const i = (u * w + x) * 4, j = (min(h - 1, q + min(n, round(gap * .25))) * w + x) * 4; if (!own) { t[i + 3] = 0; continue; } const s = dark(j) || d[j + 3] < 200 ? (q * w + x) * 4 : j; for (let v = 0; v < 4; v++) t[i + v] = d[s + v]; } }
+    { const m = new Uint8Array(w * h); for (let p = 0; p < w * h; p++) m[p] = t[p * 4 + 3] > 60 ? 1 : 0; const thin = grow(m.map(v => 1 - v), w, h, line).map(v => 1 - v), B = blobs(thin, w, h), top = B.list.reduce((a, b, i) => b && (!a || b.n > B.list[a].n) ? i : a, 0), stay = grow(Uint8Array.from(B.id, i => i && i === top ? 1 : 0), w, h, line + 1); for (let p = 0; p < w * h; p++) if (!stay[p] && p / w < eyeY + gap) t[p * 4 + 3] = 0; }   // 去掉脸边上剩下的碎线和胡须
+    const torso = canvas(w, h); ctx(torso).putImageData(im, 0, 0);
+    if (turned) {   // 脖子对到下巴正下方
+      const y = min(h - 1, round((edge[round(mx)] ?? my + gap) + chin.t + gap * .22)); let l = -1, r = -1; for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 200) { if (l < 0) l = x; r = x; } const k = k0 * best.z, ox = mx - fx * k + best.dx * gap, oy = my - fy * k + best.dy * gap;
+      const x2 = ctx(torso), n = x2.getImageData(0, 0, w, h), v = n.data; for (let u = 0; u < y; u++) for (let x = 0; x < w; x++) { const i = (u * w + x) * 4; if (x < l || x > r || u < my + gap * .3) { if (x < x1 + gap * .15 || u < my) v[i + 3] = 0; } else for (let j = 0; j < 4; j++) v[i + j] = d[(y * w + x) * 4 + j]; } x2.putImageData(n, 0, 0);   // 侧着的下巴去掉，只留脖子
+      return { turned, torso, k, neck: (l + r) / 2, ox, oy, fit: best.v };
+    }
+    let a = w, b = h, e = 0, z = 0; for (let p = 0; p < w * h; p++) if (head[p]) { const x = p % w, y = (p - x) / w; a = min(a, x); e = max(e, x); b = min(b, y); z = max(z, y); }
+    const pic = canvas(e - a + 1, z - b + 1); ctx(pic).drawImage(top, -a, -b); return { head: pic, at: [a, b], torso, eyes: sit.eyes.map(([x, y]) => [x - a, y - b]), r: sit.r, fit: best.v };
+  }
+  // 前腿的毛：把坐姿图里的一条前腿拉直成一条，贴到打字的胳膊上，条纹、斑点、白袜子都在
+  const LEG = 28;
+  function sleeve(p, run, y0, top) {
+    const c = p.open, w = c.width, h = c.height, d = ctx(c).getImageData(0, 0, w, h).data, ok = i => d[i + 3] > 250 && !(lum(d, i) < 75 && d[i] - d[i + 2] > 8), rows = []; let [a, b] = run; const wide = b - a;
+    const next = (y, a, b) => { const m = round((a + b) / 2); let s = -1; for (let o = 0; o < wide * .3 && s < 0; o++) for (const x of [m - o, m + o]) if (ok((y * w + x) * 4)) { s = x; break; } if (s < 0) return null; let l = s, r = s; while (l > m - wide * .62 && ok((y * w + l - 1) * 4)) l--; while (r < m + wide * .62 && ok((y * w + r + 1) * 4)) r++; return [l, r + 1]; };
+    for (let y = y0, q = run; y < h; y++) { q = next(y, ...q); if (!q || q[1] - q[0] < wide * .45) break; rows.push([y, ...q]); } rows.reverse();
+    for (let y = y0 - 1, q = run; y > max(top, y0 - wide * 1.6); y--) { const n = next(y, ...q); if (n && n[1] - n[0] > wide * .5) { const m = (q[0] + q[1]) / 2 * .8 + (n[0] + n[1]) / 2 * .2; q = [m - wide / 2, m + wide / 2]; rows.push([y, max(n[0], q[0]), min(n[1], q[1])]); } else rows.push([y, ...q]); }
+    if (rows.length < wide) return null; rows.splice(0, round(wide * .09)); const L = round(rows.length * LEG / wide), o = canvas(LEG, L), x = ctx(o); x.imageSmoothingQuality = 'high'; const pad = max(1, wide * .05); rows.forEach(([y, a, b], i) => x.drawImage(c, a + pad, y, max(1, b - a - pad * 2), 1, 0, i * L / rows.length, LEG, L / rows.length + 1));
+    const im = x.getImageData(0, 0, LEG, L), t = im.data, ink = i => t[i] + t[i + 1] + t[i + 2] < 270 && t[i] - t[i + 2] > 8;
+    for (let y = 1; y < L; y++) { let n = 0; for (let u = 0; u < LEG; u++) if (ink((y * LEG + u) * 4)) n++; if (n > LEG * .35) { t.copyWithin(y * LEG * 4, (y - 1) * LEG * 4, y * LEG * 4); continue; }
+      for (let u = 0; u < LEG; u++) { const i = (y * LEG + u) * 4; if (ink(i)) for (let e = 1; e < LEG; e++) { const j = [u - e, u + e].filter(v => v >= 0 && v < LEG).map(v => (y * LEG + v) * 4).find(j => !ink(j)); if (j != null) { for (let v = 0; v < 3; v++) t[i + v] = t[j + v]; break; } } } }
+    x.putImageData(im, 0, 0); return o;   // 第 0 行是脚尖；描边和脚趾线抹掉，缩小后会像脏点
   }
   // 衣服上的图案：从坐姿图里取头的部分，做成圆形徽章
   function badge(p) {
     const c = canvas(220, 220), x = ctx(c), e = p.eyes, gap = e ? hypot(e[0][0] - e[1][0], e[0][1] - e[1][1]) : p.open.width * .27, mx = e ? (e[0][0] + e[1][0]) / 2 : p.open.width * .4, my = (e ? (e[0][1] + e[1][1]) / 2 : p.open.height * .33) + gap * .05, r = min(gap * 1.8, p.open.width * .62);
     x.beginPath(); x.arc(110, 110, 102, 0, 7); x.fillStyle = '#fff3df'; x.fill(); x.save(); x.clip(); x.imageSmoothingQuality = 'high'; const s = 104 / r; x.drawImage(p.open, 110 - mx * s, 110 - my * s, p.open.width * s, p.open.height * s); x.restore(); x.lineWidth = 9; x.strokeStyle = INK; x.stroke(); return c;
   }
-  return { cut, findEyes, findMouth, guess, person, pose, coat, badge };
+  return { cut, findEyes, findMouth, guess, person, pose, coat, bust, badge };
 })();
