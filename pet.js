@@ -395,7 +395,7 @@ function loadPerson(p, look, fur) {
   art = { open, none, chin: p.chin, blink: p.blink, closed: face(rig, none, open, b), happy: face(rig, none, open, -b * 1.4) };
   if (!p.blink) art.closed = art.happy = open;
   art.balls = rig.balls.map(([x, y, q]) => { const c = sheet(), k = c.getContext('2d'), f = k.createRadialGradient(x, y, q - 4, x, y, q + 1); f.addColorStop(0, '#000'); f.addColorStop(1, '#0000'); k.fillStyle = f; k.fillRect(x - q - 2, y - q - 2, q * 2 + 4, q * 2 + 4); k.globalCompositeOperation = 'source-in'; k.drawImage(open, 0, 0); return c; });
-  if (fur && p.torso) { art.torso = p.torso; art.torsoAt = p.torsoAt; art.torsoK = p.torsoK; art.arms = [p.arm0 || null, p.arm1 || null]; rig.collar = null; art.root = roots(p); }   // 身子用坐姿图，项圈也在图上
+  if (fur && p.torso) { art.coat = coatOf(p, look); }   // 身体的形状和胳膊都是一二的，毛色和花纹从坐姿图上来
   art.buf = sheet(); if (fur && look.poses.sleep) art.sleep = look.poses.sleep.open; if (fur && look.scarf) { art.scarf = look.scarf; rig.collar = null; }
 }
 
@@ -450,63 +450,71 @@ const { posePaw, torsoPaths, pawPaths, updateHand, crossover } = YierArms;
 const toBearX = x => 120 + (x - CX) / rig.s, toBearY = y => 166 + (y - KB) / rig.s;
 const camera = () => new DOMMatrix().translate(CX, KB).scale(rig.s).translate(-120, -166);
 function inBear(f) {
-  const q = camera().multiply(body.m); g.save(); g.transform(q.a, q.b, q.c, q.d, q.e, q.f); g.fillStyle = rig.cloth; g.strokeStyle = INK; g.lineWidth = 3.8 / rig.s; g.lineCap = g.lineJoin = 'round'; f(); g.restore();
+  const q = camera().multiply(body.m); g.save(); g.transform(q.a, q.b, q.c, q.d, q.e, q.f); g.fillStyle = furOf(0); g.strokeStyle = INK; g.lineWidth = 3.8 / rig.s; g.lineCap = g.lineJoin = 'round'; f(); g.restore();
 }
 // 前腿和脚的颜色按它自己的来：白袜子、两边不一样的腿。k：0 是画面左边，1 是右边；r：胳膊的粗细
 let coatSide = 0;
-function socks(x, y, k, r) { const c = rig.coat; if (!c?.paws) return; for (const [q, v] of [[c.legs[k], 2.7], [c.paws[k], 1.45]]) if (q) { g.fillStyle = q; g.beginPath(); g.arc(x, y, r * v, 0, 7); g.fill(); } }
-// 坐姿图上的脖子、胸口和身子，跟着 body.m 一起动。没动的时候和头严丝合缝
-function drawTorso() {
-  const q = camera().multiply(body.m).multiply(camera().inverse()), k = rig.k * art.torsoK; g.save(); g.transform(q.a, q.b, q.c, q.d, q.e, q.f); g.imageSmoothingQuality = 'high';
-  g.drawImage(art.torso, CX + (art.torsoAt[0] - rig.pivot[0] / art.torsoK) * k, rig.neckY + (art.torsoAt[1] - rig.pivot[1] / art.torsoK) * k, art.torso.width * k, art.torso.height * k); g.restore();
-}
-// 沿着胳膊把腿上的毛一条一条贴上去。pts(t)：t 从 0（脚尖）到 1（肩头）的中心点；r：胳膊的半径
-function drawFur(pic, pts, r) {
-  const N = 14, C = 5, L = []; for (let i = 0; i <= N; i++) L.push(pts(i / N)); const d0 = Math.hypot(L[1].x - L[0].x, L[1].y - L[0].y) || 1, ux = (L[1].x - L[0].x) / d0, uy = (L[1].y - L[0].y) / d0, P = [];
-  for (let i = 0; i < C; i++) P.push({ x: L[0].x - ux * r * (1 - i / C), y: L[0].y - uy * r * (1 - i / C) }); P.push(...L);
-  const at = [0]; for (let i = 1; i < P.length; i++) at[i] = at[i - 1] + Math.hypot(P[i].x - P[i - 1].x, P[i].y - P[i - 1].y); const w = r * 2.5, k = Math.max(pic.width / w, .01); let last = null;
-  for (let i = P.length - 2; i >= 0; i--) {
-    const a = P[i], b = P[i + 1], h = at[i + 1] - at[i]; if (h < .01) continue; const t = Math.atan2(b.y - a.y, b.x - a.x) - Math.PI / 2, bend = last === null ? 0 : Math.abs(Math.atan2(Math.sin(t - last), Math.cos(t - last))), more = .9 + Math.min(r, bend * w * .6); last = t;
-    const f = i < C ? Math.min(1, Math.sqrt(1 - (1 - Math.min(1, at[i + 1] / r)) ** 2) * .84) : 1, y = Math.min(at[i] * k, pic.height - 1), H = Math.max(.5, Math.min((h + more) * k, pic.height - y));   // 脚尖是圆的，越靠前越窄；拐弯的地方多盖一点，外侧不漏底色
-    g.save(); g.translate(a.x, a.y); g.rotate(t); g.drawImage(pic, pic.width * (1 - f) / 2, y, pic.width * f, H, -w / 2 * f, -.3, w * f, h + more); g.restore();
+function socks(x, y, k, r) { const c = art.coat ? null : rig.coat; if (!c?.paws) return; for (const [q, v] of [[c.legs[k], 2.7], [c.paws[k], 1.45]]) if (q) { g.fillStyle = q; g.beginPath(); g.arc(x, y, r * v, 0, 7); g.fill(); } }
+// 把坐姿图上脖子和胸口的花纹铺成一块布，正好盖住身体的轮廓。图上的脖子比身体窄时，往两边拉开，花纹左右的比例不变
+const dots = i => { const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(i, 0, 0); return x.getImageData(0, 0, c.width, c.height).data; };   // 软件里读到的是图片，不是画布
+const SKIN = { x: -40, y: 120, w: 320, h: 90, k: 4 };   // 角色坐标里的范围，每个单位画几个点
+function coatOf(p, look) {
+  const c = p.torso, k = rig.k * p.torsoK, W0 = c.width, H0 = c.height, X = CX + (p.torsoAt[0] - p.pivot[0] / p.torsoK) * k, Y = rig.neckY + (p.torsoAt[1] - p.pivot[1] / p.torsoK) * k, d = dots(c);
+  const n = SKIN.h * SKIN.k, rows = [], inset = 7 / k;   // inset：避开描边
+  for (let j = 0; j < n; j++) {
+    const v = Math.round((KB + (SKIN.y + j / SKIN.k - 166) * rig.s - Y) / k), y = clamp(v, 0, H0 - 1); let a = -1, b = -1; for (let i = 0; i < W0; i++) if (d[(y * W0 + i) * 4 + 3] > 200) { if (a < 0) a = i; b = i; }
+    rows.push(b - a > inset * 4 ? [y, a + inset, b - inset] : null);
   }
+  const first = rows.find(Boolean); if (!first) return null; let last = first; for (let j = 0; j < n; j++) last = rows[j] = rows[j] || last;
+  const soft = i => rows.map((_, j) => { let t = 0, m = 0; for (let u = Math.max(0, j - 24); u <= Math.min(n - 1, j + 24); u++) { t += rows[u][i]; m++; } return t / m; }), A = soft(1), B = soft(2);
+  const o = document.createElement('canvas'); o.width = SKIN.w * SKIN.k; o.height = n; const x = o.getContext('2d'), un = q => toBearX(X + q * k); x.fillStyle = rig.cloth; x.fillRect(0, 0, o.width, n); x.imageSmoothingQuality = 'high';
+  for (let j = 0; j < n; j++) {
+    const y = rows[j][0], l = Math.min(un(A[j]), 62), r = Math.max(un(B[j]), 178), X0 = (l - SKIN.x) * SKIN.k, X1 = (r - SKIN.x) * SKIN.k;
+    x.drawImage(c, A[j], y, B[j] - A[j], 1, X0, j, X1 - X0, 1); x.drawImage(c, A[j], y, 1, 1, 0, j, Math.max(0, X0 + 1), 1); x.drawImage(c, B[j] - 1, y, 1, 1, X1 - 1, j, Math.max(0, o.width - X1 + 1), 1);
+  }
+  const im = x.getImageData(0, 0, o.width, n), white = unshade(im.data); if (look.collar) dropCollar(im, look.collar); x.putImageData(im, 0, 0);
+  const make = m => { const t = x.createPattern(o, 'no-repeat'); t.setTransform(m.translate(SKIN.x, SKIN.y).scale(1 / SKIN.k)); return t; };
+  return { skin: [make(new DOMMatrix()), make(new DOMMatrix([-1, 0, 0, 1, 240, 0]))], legs: [p.arm0, p.arm1].map(c => legOf(c, white)) };
 }
-const furBase = new WeakMap();   // 腿上毛的平均颜色，垫在下面
-function baseOf(pic) {
-  let v = furBase.get(pic); if (v) return v; const c = document.createElement('canvas'); c.width = c.height = 1; const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(pic, 0, 0, pic.width, Math.max(1, pic.height * .4), 0, 0, 1, 1); const d = x.getImageData(0, 0, 1, 1).data; v = `rgb(${d[0]},${d[1]},${d[2]})`; furBase.set(pic, v); return v;
+// 白毛上画的阴影拉开以后像一块灰斑，把它还原成白的。真的灰毛更深，不会动到。返回白毛的颜色
+function unshade(d, white) {
+  if (!white) { let r = 0, a = 0, b = 0, c = 0, n = 0; for (let i = 0; i < d.length; i += 16) if (d[i + 3] > 200) { n++; if (Math.min(d[i], d[i + 1], d[i + 2]) > 222) { r++; a += d[i]; b += d[i + 1]; c += d[i + 2]; } } if (r < n * .15) return null; white = [a / r, b / r, c / r]; }
+  for (let i = 0; i < d.length; i += 4) { const k = (d[i] + d[i + 1] + d[i + 2]) / (white[0] + white[1] + white[2]); if (k > .99 || k < .66) continue; if (Math.abs(d[i] / white[0] - k) + Math.abs(d[i + 1] / white[1] - k) + Math.abs(d[i + 2] / white[2] - k) < .17) { d[i] = white[0]; d[i + 1] = white[1]; d[i + 2] = white[2]; } }
+  return white;
 }
-const along = (a, c, b) => t => { const s = 1 - t; return { x: s * s * a.x + 2 * s * t * c.x + t * t * b.x, y: s * s * a.y + 2 * s * t * c.y + t * t * b.y }; };
-// 肩头在哪：贴着坐姿图上身子的两边，往里一点。返回左右两个，角色坐标，右边是镜像后的
-function roots(p) {
-  const c = p.torso, w = c.width, h = c.height, k = rig.k * p.torsoK, X = CX + (p.torsoAt[0] - p.pivot[0] / p.torsoK) * k, Y = rig.neckY + (p.torsoAt[1] - p.pivot[1] / p.torsoK) * k, y = Math.round(clamp((KB - 12 - Y) / k, 0, h - 1)), t = document.createElement('canvas'); t.width = w; t.height = 1; const x = t.getContext('2d'); x.drawImage(c, 0, -y); const d = x.getImageData(0, 0, w, 1).data; let a = -1, b = -1; for (let i = 0; i < w; i++) if (d[i * 4 + 3] > 200) { if (a < 0) a = i; b = i; }
-  const bear = v => toBearX(X + v * k), L = clamp(bear(a) + 9, 74, 91), R = clamp(Math.min(bear(b) - 9, 240 - L + 4), 149, 166); return [L, 240 - R];
+// 项圈另外画，花纹里的这一条和它上面的部分用下面的毛色接上去
+function dropCollar(im, color) {
+  const t = document.createElement('canvas').getContext('2d'); t.fillStyle = color; t.fillRect(0, 0, 1, 1); const q = t.getImageData(0, 0, 1, 1).data, { data: d, width: w, height: h } = im, m = Math.max(q[0], q[1], q[2]) || 1, like = i => { const v = Math.max(d[i], d[i + 1], d[i + 2]) || 1; return v > m * .62 && Math.abs(d[i] / v - q[0] / m) + Math.abs(d[i + 1] / v - q[1] / m) + Math.abs(d[i + 2] / v - q[2] / m) < .3; };
+  const low = [], tone = []; for (let x = 0; x < w; x++) { let run = 0; low[x] = -1; for (let y = 0; y < h * .42; y++) if (like((y * w + x) * 4)) { if (++run >= 6) low[x] = y; } else run = 0; }
+  const wide = low.map((_, x) => Math.max(...low.slice(Math.max(0, x - 10), x + 11)));   // 项圈的下沿，抹平小缺口
+  for (let x = 0; x < w; x++) if (wide[x] >= 0) { const px = []; for (let u = Math.max(0, x - 14); u <= Math.min(w - 1, x + 14); u += 2) for (let y = wide[x] + 12; y <= wide[x] + 36; y += 3) { const i = (Math.min(h - 1, y) * w + u) * 4; if (d[i] + d[i + 1] + d[i + 2] > (q[0] + q[1] + q[2]) * .55) px.push([d[i], d[i + 1], d[i + 2]]); } px.sort((a, b) => a[0] + a[1] + a[2] - b[0] - b[1] - b[2]); tone[x] = px[px.length * .6 | 0]; }   // 取一小片的中间色，细毛和描边不会被拉成竖条
+  for (let x = 0; x < w; x++) if (tone[x]) for (let y = 0; y <= Math.min(h - 1, wide[x] + 9); y++) { const i = (y * w + x) * 4; [d[i], d[i + 1], d[i + 2]] = tone[x]; d[i + 3] = 255; }
 }
-// 画完胳膊，再把肩头那一小块原来的毛盖回去，看起来就是从身上长出来的，没有接缝
-function rooted(f, a, r, mirrored) {
-  f(); const c = shoulder, x = c.getContext('2d'), main = g, T = main.getTransform(), q = mirrored ? T.multiply(new DOMMatrix([-1, 0, 0, 1, 240, 0])) : T, z = Math.hypot(T.a, T.b), R = Math.ceil(r * 1.16 * z), at = T.transformPoint(a), X = Math.round(at.x) - R, Y = Math.round(at.y) - R;
-  if (c.width < R * 2) c.width = c.height = R * 2; const move = new DOMMatrix([1, 0, 0, 1, -X, -Y]);
-  x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-over'; x.clearRect(0, 0, c.width, c.height);
-  x.setTransform(move.multiply(q).multiply(camera().multiply(body.m).inverse())); g = x; x.save(); x.beginPath(); x.rect(-60, -100, W + 120, 99 + KB); x.clip(); drawTorso(); x.restore(); g = main;   // 键盘后面的那一截不能盖到键帽上
-  x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'destination-in'; const s = x.createRadialGradient(R, R, r * z, R, R, r * z * 1.14); s.addColorStop(0, '#000'); s.addColorStop(1, '#0000'); x.fillStyle = s; x.fillRect(0, 0, c.width, c.height);
-  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(c, 0, 0, R * 2, R * 2, X, Y, R * 2, R * 2); g.restore();
+// 前腿从脚到肩的颜色，分成几段。脚趾的线和阴影不算
+function legOf(c, white) {
+  if (!c) return null; const N = 10, h = c.height, d = dots(c), out = []; unshade(d, white);
+  for (let i = 0; i < N; i++) { const px = []; for (let y = Math.floor(h * i / N); y < Math.floor(h * (i + 1) / N); y++) for (let x = 5; x < c.width - 5; x++) { const q = (y * c.width + x) * 4; if (d[q + 3] > 200) px.push([d[q], d[q + 1], d[q + 2]]); } if (!px.length) { out.push(out.at(-1) || null); continue; } px.sort((a, b) => a[0] + a[1] + a[2] - b[0] - b[1] - b[2]); out.push(px[Math.floor(px.length * .6)]); }
+  return out[0] ? out : null;
 }
-const shoulder = document.createElement('canvas');
+const furOf = k => art.coat?.skin[k] || rig.cloth;
+// 胳膊的颜色：以爪子为圆心往外一圈一圈换，到肩头慢慢化进身上的花纹里
+function sleeve(palm, root) {
+  const c = art.coat?.legs[coatSide]; if (!c) return null; const R = Math.max(18, Math.hypot(palm.x - root.x, palm.y - root.y) + 9), LEG = 46, f = g.createRadialGradient(palm.x, palm.y, 0, palm.x, palm.y, R), css = (v, a = 1) => `rgba(${v[0]},${v[1]},${v[2]},${a})`, near = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) < 60; let v = c[0]; f.addColorStop(0, css(v));
+  for (let i = 1; i < c.length; i++) { const t = (6 + i / c.length * LEG) / R; if (t > .62) break; if (near(c[i], v)) continue; f.addColorStop(Math.max(0, t - 1.2 / R), css(v)); v = c[i]; f.addColorStop(t + 1.2 / R, css(v)); }
+  f.addColorStop(Math.max(.63, 1 - 13 / R), css(v)); f.addColorStop(1, css(v, 0)); return f;
+}
 function drawChest() {   // 胸口那一块毛
-  if (art.torso || !rig.coat?.chest || rig.coat.chest === rig.cloth) return;
+  if (art.coat || !rig.coat?.chest || rig.coat.chest === rig.cloth) return;
   inBear(() => { g.clip(torsoPaths(body.L, body.R, body.lift, 0).fill); g.fillStyle = rig.coat.chest; g.beginPath(); g.ellipse(120, 163, 21, 36, 0, 0, 7); g.fill(); });
 }
 function drawArm(pose, mirrored) {
-  if (art.torso && pose.reach < .02) return;
-  g.save(); if (mirrored) { g.translate(240, 0); g.scale(-1, 1); }
-  if (art.torso) {   // 从前腿的位置抬起来，绕一点弧落到键盘上
-    const a = { x: art.root[mirrored ? 1 : 0], y: LIMB.y - 3 }, q = pose.palm, b = { x: mix(a.x - 4, q.x, ease(pose.reach * 1.6)), y: mix(196, q.y, ease(pose.reach * 1.6)) }; coatSide = mirrored ? 1 : 0; tube(a, { x: Math.min(a.x, b.x) - 7, y: Math.min(a.y, b.y) - 1 }, b); g.restore(); return;
-  }
+  coatSide = mirrored ? 1 : 0; g.save(); if (mirrored) { g.translate(240, 0); g.scale(-1, 1); } g.fillStyle = furOf(coatSide);
   // 肩线：从头后面的脖子斜着接到胳膊外沿，中间填满，头和胳膊之间就不会露出椅子
   const a = pawPaths(pose, 0), s = pose.shoulder, c = pose.outerControl, d = Math.hypot(s.x - c.x, s.y - c.y) || 1, [nx, ny] = rig.neck;
   const slope = () => { g.moveTo(nx, ny); g.quadraticCurveTo(s.x + (s.x - c.x) / d * 9, s.y + (s.y - c.y) / d * 9, s.x, s.y); };
   g.beginPath(); slope(); g.lineTo(pose.innerShoulder.x, pose.innerShoulder.y); g.lineTo(pose.chest.x, pose.chest.y + 6); g.closePath(); g.fill();
   if (pose.reach < crossover) { const q = pose.palm, i = pose.innerShoulder; g.beginPath(); g.moveTo(i.x, i.y); g.lineTo(q.x, q.y); g.lineTo(q.x + 6, 201); g.lineTo(106, 201); g.lineTo(106, 140); g.closePath(); g.fill(); }   // 收手途中，胳膊和身体之间也填满
-  g.fill(a.fill); g.beginPath(); slope(); g.stroke(); if (rig.fur && pose.reach > .06) { g.save(); g.clip(a.fill); socks(pose.palm.x, pose.palm.y, mirrored ? 1 : 0, 11); g.restore(); }
+  g.fill(a.fill); g.beginPath(); slope(); g.stroke(); if (rig.fur && pose.reach > .06) { g.save(); g.clip(a.fill); socks(pose.palm.x, pose.palm.y, coatSide, 11); const f = sleeve(pose.palm, pose.shoulder); if (f) { g.fillStyle = f; g.fill(a.fill); g.fillStyle = furOf(coatSide); } g.restore(); }
   if (!rig.fur && pose.reach > .06) { g.save(); g.clip(a.fill); const q = pose.palm; g.fillStyle = rig.trim; g.beginPath(); g.arc(q.x, q.y + 3, 16.5, 0, 7); g.fill(); g.lineWidth *= .6; g.stroke(); g.fillStyle = rig.skin; g.beginPath(); g.arc(q.x, q.y + 3, 12, 0, 7); g.fill(); g.stroke(); g.restore(); }
   if (pose.reach < crossover && pose.mouseReach < .01) { g.beginPath(); g.rect(-200, 0, 200 + pose.palm.x, 400); g.clip(); }   // 还没伸出来时，内侧的线藏在身体里
   g.stroke(a.edge);
@@ -516,10 +524,9 @@ function drawArm(pose, mirrored) {
 // 抬爪不到一半时画在键盘后面，过了一半画到键盘前面
 const drawArms = above => inBear(() => { if ((body.L.reach >= crossover) === above) drawArm(body.L); if ((body.R.reach >= crossover) === above) drawArm(body.R, true); });
 function drawBody() {
-  if (art.torso) { g.save(); g.beginPath(); g.rect(-60, -100, W + 120, 100 + KB + 40 + (out ? 60 : 0)); g.clip(); drawTorso(); drawArms(false); g.restore(); return; }
   if (!rig.fur) shape(rig.skin, () => g.roundRect(CX + body.x - 21, rig.neckY + body.y - 24, 42, 60, 12));
   g.save(); g.beginPath(); g.rect(-60, -100, W + 120, 100 + KB + 40 + (out ? 60 : 0)); g.clip();
-  inBear(() => { if (!rig.fur) g.fillRect(79, 170, 82, 40); const t = torsoPaths(body.L, body.R, body.lift, 0); g.fill(t.fill); g.stroke(t.edge); }); drawArms(false); if (!rig.fur && body.L.reach < .04 && body.R.reach < .04) inBear(() => g.fillRect(82, 170, 76, 30)); if (rig.fur) drawChest(); drawShirt(); g.restore();
+  inBear(() => { if (!rig.fur) g.fillRect(79, 170, 82, 40); const t = torsoPaths(body.L, body.R, body.lift, 0); g.fill(t.fill); if (art.coat) { const [nx, ny] = rig.neck; g.beginPath(); g.moveTo(nx, ny); g.lineTo(240 - nx, ny); g.lineTo(160, 145); g.lineTo(152, 156); g.lineTo(88, 156); g.lineTo(80, 145); g.fill(); } g.stroke(t.edge); }); drawArms(false); if (!rig.fur && body.L.reach < .04 && body.R.reach < .04) inBear(() => g.fillRect(82, 170, 76, 30)); if (rig.fur) drawChest(); drawShirt(); g.restore();
 }
 // 毛衣：米色罗纹领口，胸前织着宠物。画在身体上、胳膊下面，跟着身体一起动
 function drawShirt() {
@@ -553,11 +560,6 @@ const half = (fill) => {      // 身体的半边轮廓，和坐着时一致
 };
 function tube(a, c, b, o = {}) {
   const w = g.lineWidth, path = () => { g.beginPath(); g.moveTo(a.x, a.y); g.quadraticCurveTo(c.x, c.y, b.x, b.y); };
-  if (art.torso) { a = { x: art.root[coatSide], y: Math.max(a.y, LIMB.y - 3) }; return rooted(() => {
-    const pic = art.arms[coatSide]; g.lineCap = b.x > a.x + 2 ? 'round' : 'butt'; for (const [ink, e] of [[INK, w], [pic ? baseOf(pic) : rig.cloth, -w]]) { path(); g.strokeStyle = g.fillStyle = ink; g.lineWidth = LIMB.r * 2 + e; g.stroke(); g.beginPath(); g.arc(b.x, b.y, LIMB.r + e / 2, 0, 7); g.fill(); } if (!pic) return;
-    const R = LIMB.r - w / 2, pts = along(b, c, a), N = 24, up = [], dn = []; for (let i = 0; i <= N; i++) { const p = pts(i / N), n = pts(Math.min(1, i / N + .02)), m = pts(Math.max(0, i / N - .02)), l = Math.hypot(n.x - m.x, n.y - m.y) || 1, x = -(n.y - m.y) / l * R, y = (n.x - m.x) / l * R; up.push([p.x + x, p.y + y]); dn.unshift([p.x - x, p.y - y]); }
-    for (const shape of [() => { for (const [x, y] of [...up, ...dn]) g.lineTo(x, y); g.closePath(); }, () => g.arc(b.x, b.y, R, 0, 7)]) { g.save(); g.beginPath(); shape(); g.clip(); drawFur(pic, pts, R); g.restore(); }
-  }, a, Math.min(LIMB.r + 2, Math.max(1, Math.hypot(b.x - a.x, b.y - a.y) - LIMB.r * .7)), coatSide === 1); }
   const pass = (color, width, pad) => {
     g.save();
     if (o.from) {   // 只画靠手的一段；填色比描边多退一点，接口处不留细缝
@@ -568,16 +570,17 @@ function tube(a, c, b, o = {}) {
   };
   pass(INK, LIMB.r * 2 + w, 0);
   if (o.join) { half(); g.strokeStyle = INK; g.lineWidth = w * 1.6; g.stroke(); }
-  pass(rig.cloth, LIMB.r * 2 - w, 1.5);
-  if (rig.coat?.paws) for (const [q, v] of [[rig.coat.legs[coatSide], 2.7], [rig.coat.paws[coatSide], 1.45]]) if (q) { g.save(); g.beginPath(); g.arc(b.x, b.y, LIMB.r * v, 0, 7); g.clip(); pass(q, LIMB.r * 2 - w, 1.5); g.restore(); }
+  pass(furOf(coatSide), LIMB.r * 2 - w, 1.5);
+  const f = rig.fur && sleeve(b, a); if (f) pass(f, LIMB.r * 2 - w, 3);
+  if (!art.coat && rig.coat?.paws) for (const [q, v] of [[rig.coat.legs[coatSide], 2.7], [rig.coat.paws[coatSide], 1.45]]) if (q) { g.save(); g.beginPath(); g.arc(b.x, b.y, LIMB.r * v, 0, 7); g.clip(); pass(q, LIMB.r * 2 - w, 1.5); g.restore(); }
   if (!rig.fur) { g.save(); g.beginPath(); g.arc(b.x, b.y, LIMB.r + 6, 0, 7); g.clip(); pass(INK, LIMB.r * 2, 0); g.beginPath(); g.arc(b.x, b.y, LIMB.r + 5, 0, 7); g.clip(); pass(rig.trim, LIMB.r * 2 - w, 0);
     g.beginPath(); g.arc(b.x, b.y, LIMB.r + 1.6, 0, 7); g.clip(); pass(INK, LIMB.r * 2, 0); g.beginPath(); g.arc(b.x, b.y, LIMB.r + .6, 0, 7); g.clip(); pass(rig.skin, LIMB.r * 2 - w, 0); g.restore(); }
-  if (o.join) { half(true); g.fillStyle = rig.cloth; g.fill(); }
+  if (o.join) { half(true); g.fillStyle = furOf(coatSide); g.fill(); }
 }
-function melt(a) { if (art.torso) return;            // 胳膊在身前时，抹平肩头下半边，再把身体侧面的线补完整
+function melt(a) {             // 胳膊在身前时，抹平肩头下半边，再把身体侧面的线补完整
   const w = g.lineWidth;
   g.save(); g.beginPath(); g.rect(a.x - 30, a.y, 60, 60); g.clip();
-  g.save(); half(true); g.clip(); g.fillStyle = rig.cloth; g.beginPath(); g.ellipse(a.x - 5, a.y, 13, 15, 0, 0, 7); g.fill(); g.restore();
+  g.save(); half(true); g.clip(); g.fillStyle = furOf(coatSide); g.beginPath(); g.ellipse(a.x - 5, a.y, 13, 15, 0, 0, 7); g.fill(); g.restore();
   half(); g.strokeStyle = INK; g.lineWidth = w; g.stroke(); g.restore();
 }
 // 整条胳膊先画在另一张画布上，再一起淡入，这样淡入时不会透出里面的线
@@ -596,7 +599,7 @@ function drawReach(h, side, layer) {   // 向外伸的胳膊根部在头后面�
   fade(wide ? Math.min(rig.fur || layer === 'back' ? 1 : .999, clamp(h.u * 2.5)) : 1, () => limb(side, () => {
     const a = wide ? LIMB : { x: LIMB.x, y: mix(190, LIMB.y + 12, ease(h.u)) + (rig.raise ? rig.raise + 5 : 0) }, b = { x: side > 0 ? 240 - h.bx : h.bx, y: h.by }, c = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 + (wide ? 3 : 0) };
     // 向外伸的手还低的时候，连身体侧面一起重画，道具才夹在手后面
-    if (layer === 'back') tube(a, c, b, { join: true }); else if (wide) { if (rig.fur) { if (b.y > 156) { g.beginPath(); g.rect(-200, 143, 284, 300); g.clip(); tube(a, c, b, { join: true }); } else if (!art.torso) tube(a, c, b, { from: h.hold || .55 }); else { a.x = art.root[coatSide]; const u = h.hold || .55, x = mix(a.x, b.x, u), y = mix(a.y, b.y, u), t = Math.atan2(b.y - a.y, b.x - a.x); g.save(); g.translate(x, y); g.rotate(t); g.beginPath(); g.rect(-1, -99, 199, 198); g.rotate(-t); g.translate(-x, -y); g.clip(); tube(a, c, b); g.restore(); } return; }
+    if (layer === 'back') tube(a, c, b, { join: true }); else if (wide) { if (rig.fur) { if (b.y > 156) { g.save(); g.beginPath(); g.rect(-200, 143, 284, 300); g.clip(); tube(a, c, b, { join: true }); g.restore(); if (art.coat) { g.fillStyle = furOf(coatSide); g.fillRect(82.6, 146, 2.8, 47); g.fillRect(76.5, 141.8, 9, 2.6); } } else tube(a, c, b, { from: h.hold || .55 }); return; }
       // 穿衣服的人：手离身体近时连身体侧面一起重画，再把多余的部分裁掉，衣服上不留接缝
       const from = Math.min(h.hold || .55, 1 - (LIMB.r + 9) / Math.hypot(b.x - a.x, b.y - a.y)), near = from < .25;
       if (b.y <= 156 && !near) return tube(a, c, b, { from });
@@ -614,7 +617,7 @@ function drawFold(f) {
     for (const side of [1, -1]) limb(side, () => {
       const a = LIMB, b = { x: mix(a.x + 1, side > 0 ? 112 : 107, e), y: mix(a.y + 12, side > 0 ? 180 : 182, e) }, c = { x: mix(a.x, 42, e), y: mix(a.y + 6, 188, e) };
       tube(a, c, b);
-      g.save(); half(true); g.clip(); g.fillStyle = rig.cloth; g.beginPath(); g.ellipse(a.x - 2, a.y - 5, 16, 14, 0, 0, 7); g.fill(); g.restore();
+      g.save(); half(true); g.clip(); g.fillStyle = furOf(coatSide); g.beginPath(); g.ellipse(a.x - 2, a.y - 5, 16, 14, 0, 0, 7); g.fill(); g.restore();
       if (paw) { g.globalAlpha *= paw; g.strokeStyle = rig.fur ? '#8a6552' : INK; g.lineWidth = 1.5; for (const o of [-3.4, 2.6]) { g.beginPath(); g.moveTo(b.x + 9, b.y + o); g.lineTo(b.x + 4, b.y + o - .4); g.stroke(); } }
     });
   });
@@ -1153,7 +1156,7 @@ function drawNap(skull, breathe) {
   g.save(); g.beginPath(); g.rect(-60, -100, W + 120, 100 + KB + 60); g.clip();
   g.translate(x, mix(330, 250, back)); g.scale(s, s); g.translate(-x, -330);
   drawChair(body.x * .58 * (1 - down)); drawSeat();
-  if (down < 1) { g.save(); g.translate(0, 110 * down); drawTail(); g.restore(); g.save(); if (art.torso) g.translate(0, 330 * seg(nap, .1, .5)); drawBody(); drawScarf(); g.restore(); }
+  if (down < 1) { g.save(); g.translate(0, 110 * down); drawTail(); g.restore(); drawBody(); drawScarf(); }
   if (art.sleep) {   // 用它自己睡觉的那张图：坐着的先沉到键盘后面，睡着的再升上来
     const i = art.sleep, w = Math.min(268, 190 * i.width / i.height), h = w * i.height / i.width, rise = 1 - seg(nap, .3, .62);
     if (rise < 1) { g.save(); g.translate(CX + 14, 352 + rise * 260); g.scale(1, 1 + breathe * .012); g.imageSmoothingQuality = 'high'; g.drawImage(i, -w / 2, -h, w, h); g.restore(); }
@@ -1324,7 +1327,7 @@ function step(t, dt) {
   if (out > .004) {
     drawPark(seg(out, .3, 1)); packed(() => drawChair(body.x * .58));
     const sit = () => { drawTail(); drawBody(); };
-    if (rig.fur) { if (out < .5) { g.save(); g.beginPath(); g.rect(-60, -100, W + 120, 100 + KB + (art.torso ? 30 : 50)); g.clip(); g.translate(0, 340 * seg(out, 0, .45)); sit(); drawScarf(); drawHead(skull); g.restore(); } }
+    if (rig.fur) { if (out < .5) { g.save(); g.beginPath(); g.rect(-60, -100, W + 120, 100 + KB + 50); g.clip(); g.translate(0, 340 * seg(out, 0, .45)); sit(); drawScarf(); drawHead(skull); g.restore(); } }
     else if (given.walker) { if (out < .5) { const a = walkerAt(), z = a.z / a.zs; fade(1 - seg(out, .3, .48), () => { g.save(); g.translate(a.x, a.y); g.scale(z, z); g.translate(-a.sx, -a.sy); g.beginPath(); g.rect(-60, -100, W + 120, 100 + KB + 50); g.clip(); sit(); drawScarf(); drawHead(skull); g.restore(); }); } }
     else asWalker(() => { drawLegs(); sit(); inBear(() => { g.fillStyle = rig.trim; g.beginPath(); g.roundRect(76.5, 198.5, 87, 12.5, 4.5); g.fill(); g.lineWidth *= .8; g.stroke(); }); reachers('back'); drawShirt(); });
   } else if (nap > .004) drawNap(skull, breathe);
