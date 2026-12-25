@@ -153,7 +153,8 @@ app.whenReady().then(() => {
   screen.on('display-removed', () => { if (!win) return; const p = place(); win.setPosition(p.x, p.y); });
   listen(); if (mac) setInterval(listen, 1500);
   if (!listening && win) permit();
-  if (shot) setTimeout(async () => { const w = process.env.PET_WINDOW === 'allow' ? ask : win || hello, i = await w.webContents.capturePage(); fs.writeFileSync(shot, i.toPNG()); console.log('SHOT', !!win, 'listening', listening, 'keys', keys, 'allow window', !!ask, 'outside', outside(), i.getSize()); app.quit(); }, Number(process.env.PET_WAIT) || 6000);
+  if (shot && process.env.PET_CLICK) setTimeout(() => ask?.webContents.executeJavaScript('document.getElementById("go").click()'), 3000);
+  if (shot) setTimeout(async () => { const w = process.env.PET_WINDOW === 'allow' ? ask : win || hello, i = await w?.webContents.capturePage(); if (i) fs.writeFileSync(shot, i.toPNG()); console.log('SHOT', !!win, 'listening', listening, 'keys', keys, 'allow window', !!ask, 'outside', outside()); app.quit(); }, Number(process.env.PET_WAIT) || 6000);
 });
 app.on('window-all-closed', () => app.quit());
 app.on('will-quit', () => { if (listening) uIOhook.stop(); });
