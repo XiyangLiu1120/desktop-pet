@@ -52,6 +52,7 @@ const Sheets = (() => {
     if (n === 2) return { kind: 'pair', c, P };
     if (n === 6) { const t = P.list.filter(q => tall(q) > 1.25).length; return { kind: t >= 4 ? 'me' : 'pet', c, P }; }
     if (n === 1) {   // 有腿的那张：靠近底部的一行会分成几段
+      if (c.width < c.height * 1.3 || tall(P.list[0]) > 1.2) throw bad('unknown');   // 这两张都是横图、侧身的宠物，别的单个形象不收
       const q = P.list[0], runs = f => { const y = round(q.y0 + (q.y1 - q.y0) * f); let r = 0, on = 0, len = 0; for (let x = q.x0; x <= q.x1 + 1; x++) { const v = P.id[y * P.w + x] === q.i; if (v) len++; else { if (on && len > 8) r++; len = 0; } on = v; } return r; };
       return { kind: max(runs(.86), runs(.9), runs(.94)) >= 2 ? 'walk' : 'body', c, P };
     }
@@ -64,19 +65,30 @@ const Sheets = (() => {
     const l = lift(c, P, q), cut = Cutout.cut(l.img), e = id === 'sleep' ? null : Cutout.findEyes(cut.img, false), m = { ...(e || Cutout.guess(cut.img, id)), blink: !!e && id !== 'scratch', size: 1 };
     cut.unit = 1; const o = Cutout.pose(cut, m, id); o.gap = e ? gap(e.eyes) : 0; o.scale = o.unit; o.found = !!e; return o;
   }
+  // 腿连在一起时：从最下面的四只脚出发，各自往上长。先走浅色的地方，再走描边，所以会停在两条腿之间的描边上
+  function part(m, c, q, wide) {
+    const w = c.width, h = c.height, d = ctx(c).getImageData(0, 0, w, h).data, dark = p => d[p * 4] + d[p * 4 + 1] + d[p * 4 + 2] < 260; let feet = null;
+    for (let f = .97; f > .86 && !feet; f -= .01) { const y = round(q.y0 + (q.y1 - q.y0) * f), runs = []; let a = -1; for (let x = q.x0; x <= q.x1 + 1; x++) { const v = m[y * w + x]; if (v && a < 0) a = x; else if (!v && a >= 0) { if (x - a > wide) runs.push([a, x, y]); a = -1; } } if (runs.length === 4 && runs.every(([a, b]) => { let n = 0; for (let x = a; x < b; x++) if (!dark(y * w + x)) n++; return n > wide; })) feet = runs; } if (!feet) return null;
+    const id = new Int32Array(w * h), step = new Uint16Array(w * h), grow = (line, ok) => { for (let i = 0; i < line.length; i++) { const p = line[i]; for (const n of [p - 1, p + 1, p - w, p + w]) if (m[n] && !id[n] && ok(n, p)) { id[n] = id[p]; line.push(n); } } return line; }, start = [];
+    feet.forEach(([a, b, y], i) => { for (let x = a; x < b; x++) { id[y * w + x] = i + 1; start.push(y * w + x); } }); grow(grow(start, p => !dark(p)).slice(), (n, p) => (step[n] = step[p] + 1) <= wide);   // 描边最多长到它自己那么粗
+    const list = [1, 2, 3, 4].map(i => ({ i, n: 0, x0: w, y0: h, x1: 0, y1: 0 })); for (let p = 0; p < id.length; p++) if (id[p]) { const b = list[id[p] - 1], x = p % w, y = (p - x) / w; b.n++; b.x0 = min(b.x0, x); b.x1 = max(b.x1, x); b.y0 = min(b.y0, y); b.y1 = max(b.y1, y); }
+    return { id, list };
+  }
   function legs(walk, body) {   // 四条腿：有腿的图减去没有腿的图。画法照 local/src/tests/prep.py
     const w = walk.c.width, h = walk.c.height, q = walk.P.list[0], b = walk.c.height === body.c.height ? body.c : (() => { const o = canvas(w, h); ctx(o).drawImage(body.c, 0, 0, w, h); return o; })();
     const B0 = parts(b), W = Uint8Array.from(walk.P.id, v => v === q.i ? 1 : 0), B = Uint8Array.from(B0.id, v => v === B0.list[0].i ? 1 : 0), S = (q.y1 - q.y0) / 600, px = v => max(1, round(v * S));
     // 两张图的上半部分必须对得上
     let same = 0, all = 0; for (let y = q.y0; y < q.y0 + (q.y1 - q.y0) * .45; y++) for (let x = q.x0; x <= q.x1; x++) { const p = y * w + x; if (W[p] || B[p]) { all++; if (W[p] === B[p]) same++; } } if (same / all < .93) throw bad('legs');
-    const grown = spread(B, w, h, px(2)), diff = open(Uint8Array.from(W, (v, p) => v && !grown[p] ? 1 : 0), w, h, px(4)), D = blobs(diff, w, h), low = D.list.filter(o => o.y1 > q.y0 + (q.y1 - q.y0) * .8).sort((x, y) => y.n - x.n).slice(0, 4); if (low.length < 4 || low[3].n < low[0].n * .12) throw bad('legs');
+    const grown = spread(B, w, h, px(2)), diff = open(Uint8Array.from(W, (v, p) => v && !grown[p] ? 1 : 0), w, h, px(4)), pick = D => D.list.filter(o => o.y1 > q.y0 + (q.y1 - q.y0) * .8).sort((x, y) => y.n - x.n).slice(0, 4); let D = blobs(diff, w, h), low = pick(D);
+    if (low.length < 4 || low[3].n < low[0].n * .12) { D = part(diff, walk.c, q, px(15)) || D; low = pick(D); }   // 有两条腿画得挨在一起
+    if (low.length < 4 || low[3].n < low[0].n * .12) throw bad('legs');
     for (const o of low) { let a = w, z = 0; for (let y = o.y1 - px(25); y <= o.y1; y++) for (let x = o.x0; x <= o.x1; x++) if (D.id[y * w + x] === o.i) { a = min(a, x); z = max(z, x); } o.cx = (a + z) / 2; }
     low.sort((a, z) => a.cx - z.cx); const by = (a, z) => z.y1 - a.y1, hind = low.slice(0, 2).sort(by), fore = low.slice(2).sort(by), bottom = new Int32Array(w); for (let x = 0; x < w; x++) for (let y = h - 1; y >= 0; y--) if (B[y * w + x]) { bottom[x] = y; break; }
     const key = Cutout.cut(walk.c, WIDE), K = canvas(w, h); ctx(K).drawImage(key.img, key.at[0], key.at[1]); const kd = ctx(K).getImageData(0, 0, w, h).data, thin = spread(B, w, h, 1, 0), out = [];
     [hind[0], fore[0], hind[1], fore[1]].forEach((o, k) => {
-      const far = k > 1, r = px(9), own = Uint8Array.from(D.id, v => v === o.i ? 1 : 0), m = spread(own, w, h, r); let x0 = w, x1 = 0; for (let p = 0; p < m.length; p++) { m[p] = m[p] && W[p] && !thin[p] ? 1 : 0; if (m[p]) { const x = p % w; x0 = min(x0, x); x1 = max(x1, x); } }
+      const far = k > 1, r = px(9), own = Uint8Array.from(D.id, v => v === o.i ? 1 : 0), m = spread(own, w, h, r); let x0 = w, x1 = 0; for (let p = 0; p < m.length; p++) { m[p] = m[p] && W[p] && !thin[p] && (!D.id[p] || own[p]) ? 1 : 0; if (m[p]) { const x = p % w; x0 = min(x0, x); x1 = max(x1, x); } }
       let line = 0; for (let x = x0; x < x1; x++) { let has = false; for (let y = o.y0; y <= o.y1; y++) if (own[y * w + x]) { has = true; break; } if (has) line = max(line, bottom[x]); }
-      const full = round(min(line + 4 * S, o.y1 - 45 * S)); let xl = w, xr = 0; for (let x = 0; x < w; x++) if (m[full * w + x]) { xl = min(xl, x); xr = max(xr, x); } if (xr <= xl) throw bad('legs');
+      let full = round(min(line + 4 * S, o.y1 - 45 * S)); for (let n = 0; full < o.y1 - 45 * S; full++, n = 0) { for (let x = x0; x <= x1; x++) n += m[full * w + x]; if (n > px(20)) break; } let xl = w, xr = 0; for (let x = 0; x < w; x++) if (m[full * w + x]) { xl = min(xl, x); xr = max(xr, x); } if (xr <= xl) throw bad('legs');
       const top = far ? full - px(75) : full - px(108), pad = px(18), X = max(0, min(x0, xl) - pad), Z = min(w, max(x1, xr) + pad), Y = max(0, top), H = min(h, o.y1 + 6) - Y, L = canvas(Z - X, H), x = ctx(L), im = x.createImageData(Z - X, H), d = im.data, smooth = v => { v = min(1, max(0, v)); return v * v * (3 - 2 * v); };
       const soft = spread(m, w, h, 1);
       for (let y = 0; y < H; y++) for (let u = 0; u < Z - X; u++) {
