@@ -179,12 +179,33 @@ const Cutout = (() => {
     const d = ctx(c).getImageData(0, 0, c.width, c.height).data, n = new Map(); for (let i = 0; i < d.length; i += 28) { if (d[i + 3] < 250) continue; const k = (d[i] >> 4) << 8 | (d[i + 1] >> 4) << 4 | d[i + 2] >> 4, v = n.get(k) || [0, 0, 0, 0]; v[0]++; v[1] += d[i]; v[2] += d[i + 1]; v[3] += d[i + 2]; n.set(k, v); }
     const all = [...n.values()].sort((a, b) => b[0] - a[0]), total = all.reduce((s, v) => s + v[0], 0), dark = v => v[1] + v[2] + v[3] < v[0] * 200, best = all.find(v => !dark(v)), pick = best && best[0] > total * .06 ? best : all[0]; return [pick[1] / pick[0], pick[2] / pick[0], pick[3] / pick[0]];
   }
-  // 宠物的鼻子和嘴常常连在一起：在两眼下方的正中间，找最低的一笔，那就是嘴
-  function petMouth(o, eyes) {
-    const gap = hypot(eyes[1][0] - eyes[0][0], eyes[1][1] - eyes[0][1]), mx = (eyes[0][0] + eyes[1][0]) / 2, my = (eyes[0][1] + eyes[1][1]) / 2, X = round(mx - gap * .3), W = round(gap * .6), Y = round(my + gap * .12), H = min(o.height - Y, round(gap * .66)), none = [mx, my + gap * .5]; if (X < 0 || W < 8 || H < 8) return none;
-    const d = ctx(o).getImageData(X, Y, W, H).data, m = new Uint8Array(W * H); for (let p = 0; p < m.length; p++) { const i = p * 4; m[p] = d[i + 3] > 240 && d[i] + d[i + 1] + d[i + 2] < 300 ? 1 : 0; }
-    const near = blobs(grow(m, W, H, 3), W, H).list.filter(b => b && b.y1 < H - 1 && b.x1 - b.x0 > gap * .1 && abs((b.x0 + b.x1) / 2 + X - mx) < gap * .16); if (!near.length) return none;
-    const low = near.sort((a, b) => b.y1 - a.y1)[0]; return [(low.x0 + low.x1) / 2 + X, low.y1 + Y - 3 - 20];
+  // 宠物的鼻子和嘴常常连在一起。成块的是鼻头，细线是嘴。只抹掉嘴线，鼻头、人中和周围的花纹都不动
+  function petMouth(o, eyes, r) {
+    const gap = hypot(eyes[1][0] - eyes[0][0], eyes[1][1] - eyes[0][1]), mx = (eyes[0][0] + eyes[1][0]) / 2, my = (eyes[0][1] + eyes[1][1]) / 2, X = max(0, round(mx - gap * .62)), W = min(o.width - X, round(gap * 1.24)), Y = max(0, round(my)), H = min(o.height - Y, round(gap * 1.05)), none = { at: [mx, my + gap * .5] };
+    if (W < 20 || H < 20) return none;
+    const x = ctx(o), im = x.getImageData(X, Y, W, H), d = im.data, N = W * H, cx = round(mx - X), light = [];
+    for (let y = round(gap * .3); y < min(H, gap * .8); y += 3) for (let u = round(cx - gap * .3); u < cx + gap * .3; u += 3) { const i = (y * W + u) * 4; if (d[i + 3] > 250) light.push(lum(d, i)); }
+    const base = median(light), dark = base < 80, m = new Uint8Array(N);   // 毛色很深时，嘴也可能是浅色的线
+    for (let p = 0; p < N; p++) { const u = p % W, y = (p - u) / W, v = lum(d, p * 4); m[p] = d[p * 4 + 3] > 240 && (v < base * .68 && base - v > 12 || dark && v > base + 40) && eyes.every(e => hypot(u + X - e[0], y + Y - e[1]) > r * 1.7) ? 1 : 0; }
+    const out = blobs(m.map(v => 1 - v), W, H), open = b => b.x0 < 1 || b.y0 < 1 || b.x1 > W - 2 || b.y1 > H - 2; for (let p = 0; p < N; p++) if (!m[p] && !open(out.list[out.id[p]])) m[p] = 1;   // 鼻头里的高光和粉色也算鼻头
+    const all = blobs(m, W, H), mid = b => abs((b.x0 + b.x1) / 2 - cx) < gap * .16, R = max(2, round(gap * .036)), shrunk = grow(m.map(v => 1 - v), W, H, R).map(v => 1 - v), solid = blobs(shrunk, W, H);
+    const noses = solid.list.filter((b, i) => b && mid(b) && b.y0 < gap * .75 && !open(b)).sort((a, b) => a.y0 - b.y0), nose = noses[0], keep = nose ? grow(Uint8Array.from(solid.id, i => i && solid.list[i] === nose ? 1 : 0), W, H, R + 2) : new Uint8Array(N), under = nose ? nose.y1 + R : gap * .3;
+    // 嘴线：鼻头下面、挨着正中间的几笔。胡须离得远，不算
+    const left = blobs(m.map((v, p) => v && !keep[p] && (p / W | 0) > (nose ? nose.y0 + R : 0) ? 1 : 0), W, H), lines = left.list.map((b, i) => ({ b, i })).filter(({ b }) => b && !open(b) && b.n > gap * .15 && b.x0 < cx + gap * .22 && b.x1 > cx - gap * .22 && b.y1 > under && b.y0 < under + gap * .22);
+    const line = lines.reduce((a, { b }) => ({ x0: min(a.x0, b.x0), x1: max(a.x1, b.x1), y0: min(a.y0, b.y0), y1: max(a.y1, b.y1) }), { x0: W, x1: 0, y0: H, y1: 0 }), ids = new Set(lines.map(l => l.i));
+    if (line.x1 - line.x0 < gap * .12) return nose ? { at: [(nose.x0 + nose.x1) / 2 + X, min(under + gap * .12, H - 4) + Y] } : none;
+    const c = round(nose ? (nose.x0 + nose.x1) / 2 : (line.x0 + line.x1) / 2), n = max(1, round(gap * .012)), low = []; for (let u = c - n; u <= c + n; u++) for (let y = line.y1; y >= line.y0; y--) if (ids.has(left.id[y * W + u])) { low.push(y); break; }
+    if (!low.length) return { at: [c + X, line.y1 - gap * .1 + Y] };   // 正中间断开，认得不准，就一笔都不抹
+    const join = median(low) - gap * .025, ink = [[], [], []], wipe = new Uint8Array(N);
+    for (let p = 0; p < N; p++) if (ids.has(left.id[p])) { const u = p % W, y = (p - u) / W; for (let k = 0; k < 3; k++) ink[k].push(d[p * 4 + k]); if (y > join - gap * .02 || abs(u - c) > gap * .05) wipe[p] = 1; }
+    // 从边上往里一圈一圈补，补的是紧挨着的颜色
+    let todo = grow(wipe, W, H, max(3, round(gap * .018))); for (let p = 0; p < N; p++) if (keep[p]) todo[p] = 0; const hole = todo.slice();
+    for (let turn = 0; turn < 80; turn++) {
+      const ready = []; for (let p = 0; p < N; p++) { if (!todo[p]) continue; const s = [0, 0, 0]; let t = 0; for (let a = -2; a <= 2; a++) for (let e = -2; e <= 2; e++) { const u = p % W + e, y = (p / W | 0) + a, q = y * W + u; if (u < 0 || y < 0 || u >= W || y >= H || todo[q] || keep[q] || m[q] && !hole[q] || d[q * 4 + 3] < 250) continue; t++; for (let k = 0; k < 3; k++) s[k] += d[q * 4 + k]; } if (t > 2) ready.push([p, s.map(v => v / t)]); }
+      if (!ready.length) break; for (const [p, s] of ready) { todo[p] = 0; for (let k = 0; k < 3; k++) d[p * 4 + k] = s[k]; }
+    }
+    for (let p = 0; p < N; p++) if (!hole[p] || todo[p]) d[p * 4 + 3] = 0;
+    const patch = canvas(W, H); ctx(patch).putImageData(im, 0, 0); return { at: [c + X, join + Y], half: (line.x1 - line.x0) / 2, ink: ink.map(median), patch, patchAt: [X, Y] };
   }
   // 肤色：脸上取五处，用不深不浅的那一处，这样碰到眼镜框或刘海也不会取错
   function faceColor(o, eyes, mouth) {
@@ -198,10 +219,11 @@ const Cutout = (() => {
     const col = ctx(c).getImageData(min(c.width - 1, max(0, round(mid[0]))), 0, 1, c.height).data; let chin = c.height - 1; while (chin > mid[1] && col[chin * 4 + 3] < 128) chin--;
     const top = 0;
     const s = pet ? min(560 / max(1, chin - top), 700 / c.width) : min(sqrt(652 / max(1, chin - top) * (255 / gap)), 690 / max(1, chin - top), 820 / c.width), o = canvas(c.width * s, c.height * s), x = ctx(o); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, o.width, o.height);
-    const at = p => [p[0] * s, p[1] * s], eyes = [at(l), at(r)], R = mark.r * s, mouth = pet ? petMouth(o, eyes) : at(mark.mouth), skin = pet ? mainColor(o) : faceColor(o, eyes, mouth);
+    const at = p => [p[0] * s, p[1] * s], eyes = [at(l), at(r)], R = mark.r * s, lips = pet ? petMouth(o, eyes, R) : null, mouth = pet ? lips.at : at(mark.mouth), skin = pet ? mainColor(o) : faceColor(o, eyes, mouth);
     const none = pet ? fillFur(o, eyeSpots(eyes, R, 1.24), 9) : fill(o, eyeSpots(eyes, R, 1.5).map(e => ({ ...e, skin })), 13), mr = pet ? [min(80, max(46, gap * s * .27)), 25] : [min(110, max(60, gap * s * .29, (mark.mouthW || 0) * s * .5 + 14)), min(52, max(27, (mark.mouthH || 0) * s * .5 + 14))], my = mouth[1] + (pet ? 13 : 0), patch = fill(o, [{ x: mouth[0], y: my, rx: mr[0], ry: mr[1], core: 9 }], 11), chinAt = [round(mouth[0] - mr[0] - 8), round(my - mr[1] - 6)], ch = canvas(mr[0] * 2 + 16, mr[1] * 2 + 12), k = ctx(ch);
     k.drawImage(patch, -chinAt[0], -chinAt[1]); k.globalCompositeOperation = 'destination-in'; k.translate(ch.width / 2, ch.height / 2); k.scale(mr[0] / mr[1], 1); const g = k.createRadialGradient(0, 0, mr[1] * .86, 0, 0, mr[1]); g.addColorStop(0, '#000'); g.addColorStop(1, '#0000'); k.fillStyle = g; k.fillRect(-199, -199, 398, 398);
-    return { open: o, none, chin: ch, chinAt, eyes, r: R, mouth, pivot: [mid[0] * s, chin * s - 7], skin: css(skin), shadow: css(skin, .9), ink: lum(skin, 0) < 90 ? '#e6d3c6' : INK, lip: pet ? lum(skin, 0) < 90 ? '#e6d3c6' : INK : lum(skin, 0) > 120 ? '#a8483f' : '#5e2320', blink: mark.blink !== false };
+    const own = pet && lips.patch, empty = pet && !own ? canvas(4, 4) : null;
+    return { open: o, none, chin: own || empty || ch, chinAt: own ? lips.patchAt : chinAt, ...(own ? { lipW: round(min(68, max(40, lips.half * .75))) } : {}), eyes, r: R, mouth, pivot: [mid[0] * s, chin * s - 7], skin: css(skin), shadow: css(skin, .9), ink: lum(skin, 0) < 90 ? '#e6d3c6' : INK, lip: own ? css(lips.ink) : pet ? lum(skin, 0) < 90 ? '#e6d3c6' : INK : lum(skin, 0) > 120 ? '#a8483f' : '#5e2320', blink: mark.blink !== false };
   }
   // 宠物的一个姿势：缩到画面需要的大小，做一张闭眼的
   function pose(src, mark, id) {

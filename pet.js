@@ -390,7 +390,7 @@ function face(r, base, open, bend, half) {
 // 头像上的坐标都按 cutout.js 统一后的大小：下巴在 y=652 附近，两眼相距约 255
 function loadPerson(p, look, fur) {
   const q = p.r, [l, r] = p.eyes, m = p.mouth;
-  rig = { ...(fur ? FUR : BASE), name: fur ? look.pet : look.owner, lid: p.ink, pivot: p.pivot, eyes: p.eyes, eyeR: q * .8, eyeLine: 10, mouth: { x: m[0], y: m[1], w: fur ? 44 : 40, cat: !!fur, line: 8, ink: p.lip }, balls: [[...l, q * 1.08], [...r, q * 1.08]], chin: p.chinAt, skin: p.skin, ...look.clothes, ...(fur ? { cloth: look.coat?.body || p.skin, shade: look.coat?.shade || p.shadow, coat: look.coat || null, collar: (look.collar ?? look.clothes.cloth) || null } : {}) };
+  rig = { ...(fur ? FUR : BASE), name: fur ? look.pet : look.owner, lid: p.ink, pivot: p.pivot, eyes: p.eyes, eyeR: q * .8, eyeLine: 10, mouth: { x: m[0], y: m[1], w: fur ? p.lipW || 44 : 40, cat: !!fur, line: 8, ink: p.lip }, balls: [[...l, q * 1.08], [...r, q * 1.08]], chin: p.chinAt, skin: p.skin, ...look.clothes, ...(fur ? { cloth: look.coat?.body || p.skin, shade: look.coat?.shade || p.shadow, coat: look.coat || null, collar: (look.collar ?? look.clothes.cloth) || null } : {}) };
   const sheet = () => { const c = document.createElement('canvas'); c.width = p.open.width; c.height = p.open.height; return c; }, open = p.open, none = p.none, b = rig.eyeR * .36;
   art = { open, none, chin: p.chin, blink: p.blink, closed: face(rig, none, open, b), happy: face(rig, none, open, -b * 1.4) };
   if (!p.blink) art.closed = art.happy = open;
