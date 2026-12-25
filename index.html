@@ -2,46 +2,59 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>我和宠物的桌宠</title>
-<meta name="claude:search" content="桌宠制作网页：放一张自己的照片和一张宠物的照片，点一下就自动画成卡通形象，看动画预览，再下载到电脑。画面是暖粉色的小场景，人物敲键盘、喝奶茶，宠物在旁边玩。">
-<meta name="description" content="放两张照片，把你和宠物做成会动的桌宠。">
+<title>桌宠制作台</title>
+<meta name="description" content="用自己的 Gemini 画图，做出会动的桌宠、海报、视频和安装包。">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <main>
-  <h1 id="title">把你和宠物做成桌宠</h1>
-  <p class="lead" id="lead">放两张照片，点一下，等两分钟。</p>
-  <div class="views">
-    <article><canvas id="scene1" tabindex="0" role="img" aria-label="宠物坐在键盘前上班"></canvas>
-      <h2>版本 1</h2><p>宠物自己上班</p>
-      <button class="get" id="get1" type="button" hidden>下载这个</button></article>
-    <article><canvas id="scene2" tabindex="0" role="img" aria-label="人坐在键盘前上班，宠物在旁边陪着"></canvas>
-      <h2>版本 2</h2><p id="who">你上班，宠物陪着</p>
-      <button class="swap" id="swap" type="button">换宠物上班</button>
-      <button class="get" id="get2" type="button" hidden>下载这个</button></article>
-  </div>
+  <h1>桌宠制作台</h1>
 
-  <section id="start">
+  <section class="step" id="step1">
+    <h2><i>1</i>放两张照片</h2>
     <div class="photos">
-      <label class="photo" id="tileMe" for="photoMe"><input type="file" id="photoMe" accept="image/png,image/jpeg,image/webp"><img alt="" hidden><b>你的照片</b><span>一个人，正脸</span></label>
-      <label class="photo" id="tilePet" for="photoPet"><input type="file" id="photoPet" accept="image/png,image/jpeg,image/webp"><img alt="" hidden><b>宠物的照片</b><span>一只，拍到全身</span></label>
+      <label class="photo" id="tileMe"><input type="file" id="photoMe" accept="image/*"><img alt="" hidden><b>主人</b><span>一个人，正脸</span></label>
+      <label class="photo" id="tilePet"><input type="file" id="photoPet" accept="image/*"><img alt="" hidden><b>宠物</b><span>一只，拍到全身</span></label>
+      <div class="facts">
+        <fieldset id="kind"><legend>宠物是</legend><label><input type="radio" name="kind" value="dog"><span>狗</span></label><label><input type="radio" name="kind" value="cat"><span>猫</span></label><label><input type="radio" name="kind" value="other"><span>其他</span></label></fieldset>
+        <label class="field">宠物的名字<input id="petName" maxlength="12" autocomplete="off"></label>
+        <label class="field">主人的名字<input id="ownerName" maxlength="12" autocomplete="off" placeholder="可以不填"></label>
+      </div>
     </div>
-    <button class="big" id="go" type="button" disabled>开始制作</button>
   </section>
 
-  <section id="busy" hidden>
-    <p class="now" id="now" role="status"></p>
-    <div class="bar"><i id="bar"></i></div>
+  <section class="step" id="step2">
+    <h2><i>2</i>让 Gemini 画 5 张图</h2>
+    <div class="turns">
+      <div class="turn" id="turn1">
+        <h3>第一次：定下长相</h3>
+        <div class="row"><button class="main" id="copy1" type="button">复制照片和指令</button><button id="text1" type="button">只复制指令</button><button class="gem" type="button">打开 Gemini</button></div>
+        <p>在 Gemini 里粘贴、发送。画好后复制那张图，回到这里粘贴。</p>
+        <div class="slots"><div class="slot" data-kind="pair"><b>定稿</b></div></div>
+      </div>
+      <div class="turn" id="turn2">
+        <h3>第二次：画动作</h3>
+        <div class="row"><button class="main" id="copy2" type="button">复制指令</button><button class="gem" type="button">打开 Gemini</button></div>
+        <p>在同一个对话里粘贴、发送。会画 4 张，一张张放回来，顺序不用管。</p>
+        <div class="slots four"><div class="slot" data-kind="pet"><b>宠物动作</b></div><div class="slot" data-kind="me"><b>人的动作</b></div><div class="slot" data-kind="walk"><b>宠物站着</b></div><div class="slot" data-kind="body"><b>去掉腿</b></div></div>
+      </div>
+    </div>
+    <div class="drop" id="drop"><b id="dropSay">把图放回来：按 <kbd id="pasteKey">Ctrl+V</kbd>，或者拖到这里</b><div class="row"><button id="paste" type="button">从剪贴板取图</button><label class="button">选图片文件<input type="file" id="files" accept="image/*" multiple></label></div></div>
+    <p class="say" id="say" role="status"></p>
   </section>
 
-  <section id="done" hidden>
-    <div class="row"><button type="button" id="redoMe">我不像，重画</button><button type="button" id="redoPet">宠物不像，重画</button><button type="button" id="again">换照片</button></div>
-    <div id="howto" class="howto" hidden></div>
+  <section class="step" id="step3">
+    <h2><i>3</i><span id="title3">做好后是这样（示例）</span></h2>
+    <div class="tune" id="tune" hidden><label>毛衣颜色<input type="color" id="cloth"></label><label><input type="checkbox" id="hasCollar">戴项圈</label><label id="collarBox">项圈颜色<input type="color" id="collar"></label></div>
+    <div class="views">
+      <article id="card1"><h3>单独版：宠物自己上班</h3><canvas id="scene1" tabindex="0" role="img" aria-label="宠物坐在键盘前上班"></canvas><div class="make" hidden></div></article>
+      <article id="card2"><h3>两人版：主人上班，宠物陪着</h3><canvas id="scene2" tabindex="0" role="img" aria-label="主人坐在键盘前上班，宠物在旁边陪着"></canvas><div class="make" hidden></div></article>
+    </div>
+    <p class="hint">在画面上点右键，可以挑动作看。</p>
+    <div class="row last" id="last" hidden><button id="originals" type="button">存一份原图</button><button id="fresh" type="button">开始做下一对</button></div>
   </section>
-
-  <p class="error" id="error" role="alert"></p>
-  <p class="small" id="note"></p>
+  <p class="hint">照片和图片只存在这个浏览器里，不会上传到这个网站。</p>
 </main>
 <div class="menu" id="menu1" role="menu" aria-label="桌宠菜单" hidden></div>
 <div class="menu" id="acts1" role="menu" aria-label="动作" hidden></div>
@@ -50,6 +63,9 @@
 <script src="config.js"></script>
 <script src="pet.js"></script>
 <script src="cutout.js"></script>
+<script src="sheets.js"></script>
+<script src="film.js"></script>
+<script src="zip.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

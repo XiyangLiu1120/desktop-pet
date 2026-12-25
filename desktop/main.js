@@ -58,15 +58,22 @@ ipcMain.on('drag', (_, on) => {
 });
 
 /* ---------- 形象文件 ---------- */
+const PICS = ['open', 'none', 'chin', 'closed', 'badge', 'l0', 'l1', 'l2', 'l3', 'g', 'gc', 's', 'sc', 'b', 'bc', 'p', 'u'];
 const mineFile = () => path.join(app.getPath('userData'), 'character.deskpet');
 function readPet(file) {   // 只收网站做出来的那种文件：图片必须是内嵌图片
   try {
-    if (fs.statSync(file).size > 30e6) return null; const text = fs.readFileSync(file, 'utf8'), c = JSON.parse(text), pic = v => typeof v === 'string' && /^data:image\/(webp|png);base64,[A-Za-z0-9+/=]+$/.test(v);
-    return c.format === 1 && pic(c.person?.open) && pic(c.person.none) && pic(c.person.chin) && pic(c.poses?.sit?.open) && pic(c.badge) && (!c.petHead || pic(c.petHead.open) && pic(c.petHead.none) && pic(c.petHead.chin)) && Object.values(c.poses).every(p => pic(p.open) && (p.closed == null || pic(p.closed))) ? { c, text } : null;
+    if (fs.statSync(file).size > 30e6) return null; const text = fs.readFileSync(file, 'utf8'), c = JSON.parse(text), pic = v => typeof v === 'string' && /^data:image\/(webp|png);base64,[A-Za-z0-9+/=]+$/.test(v), head = h => pic(h.open) && pic(h.none) && pic(h.chin);
+    // 单独版没有人；其他每一处图片字段，有就必须是内嵌图片
+    const parts = [c, c.person, c.petHead, c.walker, ...Object.values(c.poses)].filter(Boolean), good = parts.every(o => PICS.every(k => o[k] == null || typeof o[k] !== 'string' || pic(o[k])));
+    return c.format === 1 && (c.person || c.petHead) && [c.person, c.petHead].filter(Boolean).every(head) && (!c.walker || PICS.slice(-8).every(k => pic(c.walker[k]))) && pic(c.poses.sit?.open) && pic(c.badge) && Object.values(c.poses).every(p => pic(p.open)) && good ? { c, text } : null;
   } catch { return null; }
 }
-function newest() {   // 在“下载”里找最新的形象文件
-  try { const d = app.getPath('downloads'); return fs.readdirSync(d).filter(f => /\.deskpet$/i.test(f)).map(f => path.join(d, f)).map(f => [f, fs.statSync(f).mtimeMs]).sort((a, b) => b[1] - a[1])[0]; } catch { return undefined; }
+function newest() {   // 在“下载”和它里面一层的文件夹（解压出来的）里找最新的形象文件
+  try {
+    const list = d => { try { return fs.readdirSync(d, { withFileTypes: true }); } catch { return []; } }, d = app.getPath('downloads'), found = [];
+    for (const e of list(d)) if (e.isDirectory() && !/\.app$/i.test(e.name)) for (const f of list(path.join(d, e.name))) found.push([path.join(d, e.name, f.name), f]); else found.push([path.join(d, e.name), e]);
+    return found.filter(([f, e]) => e.isFile() && /\.deskpet$/i.test(f)).map(([f]) => [f, fs.statSync(f).mtimeMs]).sort((a, b) => b[1] - a[1])[0];
+  } catch { return undefined; }
 }
 function use(file) {
   const p = readPet(file); if (!p) return false; fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(mineFile(), p.text); fs.rmSync(modeFile(), { force: true });
@@ -84,7 +91,7 @@ const modeFile = () => path.join(app.getPath('userData'), 'mode');
 ipcMain.handle('character', () => { const c = readPet(mineFile())?.c; if (!c) return null; let m; try { m = fs.readFileSync(modeFile(), 'utf8'); } catch {} return { ...c, mode: m === 'pet' || m === 'both' ? m : c.mode }; });
 function setMode(m) { fs.writeFile(modeFile(), m, () => {}); send('mode', m); }
 ipcMain.handle('open-file', (_, f) => use(String(f)));
-ipcMain.handle('pick', async () => { const r = await dialog.showOpenDialog({ title: '选择“my-pet.deskpet”', defaultPath: app.getPath('downloads'), filters: [{ name: '桌宠形象', extensions: ['deskpet'] }], properties: ['openFile'] }); return r.canceled ? null : use(r.filePaths[0]); });
+ipcMain.handle('pick', async () => { const r = await dialog.showOpenDialog({ title: '选择桌宠形象（.deskpet 文件）', defaultPath: app.getPath('downloads'), filters: [{ name: '桌宠形象', extensions: ['deskpet'] }], properties: ['openFile'] }); return r.canceled ? null : use(r.filePaths[0]); });
 ipcMain.on('site', () => shell.openExternal(SITE));
 app.on('open-file', (e, f) => { e.preventDefault(); if (app.isReady()) use(f); else asked = f; });
 app.on('second-instance', (_, argv) => { const f = argv.find(a => /\.deskpet$/i.test(a)); if (f) use(f); else if (win) win.showInactive(); else hello?.focus(); });

@@ -14,6 +14,12 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...headers, 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'content-type, x-invite', 'access-control-max-age': '86400' } });
     // 只说两项设置填没填，不说内容。网站靠它决定是真出图还是演示
     if (request.method === 'GET' && url.pathname === '/ready') return Response.json({ key: !!env.GEMINI_API_KEY, invite: !!env.INVITE_CODE, gemini: await works(env) }, { headers });
+    // 安装包：GitHub 的下载不允许网页直接读，从这里转一手，网页才能把它和形象装进同一个压缩包
+    const file = { '/app/win': 'desktop-pet-setup.exe', '/app/mac': 'desktop-pet.dmg' }[url.pathname];
+    if (request.method === 'GET' && file) {
+      if (!allowed) return fail(403, 'origin'); const r = await fetch(`https://github.com/XiyangLiu1120/desktop-pet/releases/download/app/${file}`); if (!r.ok) return fail(502, 'app');
+      return new Response(r.body, { headers: { ...headers, 'content-type': 'application/octet-stream', ...(r.headers.get('content-length') ? { 'content-length': r.headers.get('content-length') } : {}) } });
+    }
     if (request.method === 'GET' && url.pathname === '/') return Response.redirect(new URL('.', env.SETTINGS_URL).href, 302);   // 点错地址的人送回网站
     if (request.method !== 'POST' || !['/draw', '/check'].includes(url.pathname)) return fail(404, 'nothing-here');
     if (!allowed) return fail(403, 'origin');

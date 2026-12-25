@@ -1,7 +1,8 @@
 // 桌宠的画面和动作。人物部分来自版本 2；宠物部分每个姿势用一张完整的图，不拆开，所以不会断。
 // 整个引擎写在一个函数里，下载的单文件网页直接用它的源码（PetEngine.toString()）。
 // page：整页都是桌宠时为 true，会接管整页的键盘和右键。
-function PetEngine({ cv, menu, acts, page = false }) {
+// still：自己不走动，由 film.js 一帧一帧推着走，用来做海报和视频。
+function PetEngine({ cv, menu, acts, page = false, still = false }) {
 /*!
 胳膊的形状、落点和运动轨迹取自 YIERBUBU（https://github.com/RedIce007/YIERBUBU，提交 638b219），
 除去类型标注、加了描边粗细参数外未改动。坐标是原项目的角色坐标。
@@ -338,7 +339,7 @@ const W = 810, H = 460, TOP = 50, KB = 300, CX = 300;
 const INK = '#3b2016';
 const DOG_X = 652, DOG_Y = 388;   // 宠物脚下的位置
 let g = cv.getContext('2d');
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const calm = still ? { matches: false } : matchMedia('(prefers-reduced-motion: reduce)');
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const mix = (a, b, t) => a + (b - a) * t;
 const ease = t => { t = clamp(t); return t * t * (3 - 2 * t); };
@@ -389,12 +390,12 @@ function face(r, base, open, bend, half) {
 // 头像上的坐标都按 cutout.js 统一后的大小：下巴在 y=652 附近，两眼相距约 255
 function loadPerson(p, look, fur) {
   const q = p.r, [l, r] = p.eyes, m = p.mouth;
-  rig = { ...(fur ? FUR : BASE), name: fur ? look.pet : look.owner, lid: p.ink, pivot: p.pivot, eyes: p.eyes, eyeR: q * .8, eyeLine: 10, mouth: { x: m[0], y: m[1], w: fur ? 44 : 40, cat: !!fur, line: 8, ink: p.lip }, balls: [[...l, q * 1.08], [...r, q * 1.08]], chin: p.chinAt, skin: p.skin, ...look.clothes, ...(fur ? { cloth: p.skin, shade: p.shadow, collar: look.clothes.cloth } : {}) };
+  rig = { ...(fur ? FUR : BASE), name: fur ? look.pet : look.owner, lid: p.ink, pivot: p.pivot, eyes: p.eyes, eyeR: q * .8, eyeLine: 10, mouth: { x: m[0], y: m[1], w: fur ? 44 : 40, cat: !!fur, line: 8, ink: p.lip }, balls: [[...l, q * 1.08], [...r, q * 1.08]], chin: p.chinAt, skin: p.skin, ...look.clothes, ...(fur ? { cloth: p.skin, shade: p.shadow, collar: (look.collar ?? look.clothes.cloth) || null } : {}) };
   const sheet = () => { const c = document.createElement('canvas'); c.width = p.open.width; c.height = p.open.height; return c; }, open = p.open, none = p.none, b = rig.eyeR * .36;
   art = { open, none, chin: p.chin, blink: p.blink, closed: face(rig, none, open, b), happy: face(rig, none, open, -b * 1.4) };
   if (!p.blink) art.closed = art.happy = open;
   art.balls = rig.balls.map(([x, y, q]) => { const c = sheet(), k = c.getContext('2d'), f = k.createRadialGradient(x, y, q - 4, x, y, q + 1); f.addColorStop(0, '#000'); f.addColorStop(1, '#0000'); k.fillStyle = f; k.fillRect(x - q - 2, y - q - 2, q * 2 + 4, q * 2 + 4); k.globalCompositeOperation = 'source-in'; k.drawImage(open, 0, 0); return c; });
-  art.buf = sheet(); if (fur && look.poses.sleep) art.sleep = look.poses.sleep.open;
+  art.buf = sheet(); if (fur && look.poses.sleep) art.sleep = look.poses.sleep.open; if (fur && look.scarf) { art.scarf = look.scarf; rig.collar = null; }
 }
 
 /* ---------- 画法 ---------- */
@@ -741,11 +742,13 @@ Object.assign(ACTIONS, {
   walk: { name: '出去遛弯', solo: '出去溜达', us: true, ms: WALK.ms, out: WALK.out, pose(t, D) {
     const u = hold(t, D, 250, 1250), sniff = WALK.sniff(t), pat = mode === 'both' ? WALK.pat(t) : 0, pace = hold(t, D, 1300, 1900) * (1 - Math.max(sniff, pat)), a = Math.sin(stride), cart = !pet.poses.walk;
     const hand = { x: CX + 108, y: 318 }, q = homeward({ x: pet.top.x - 26, y: pet.top.y + 8 }), k = Math.min(1, 138 / Math.hypot(q.x - CX - 73, q.y - 268)), touch = { x: CX + 73 + (q.x - CX - 73) * k, y: 268 + (q.y - 268) * k + 5 * Math.sin(t / 110) };
+    if (given.walker && mode === 'both') return { out: u, pace, u: 0, eyes: pat > .5 || (pace > .9 && t % 5200 > 3900) ? 'happy' : 'open' };
     return { out: u, pace, u, arms: 1, L: { x: CX - 104 - 7 * a * pace, y: 320 - 5 * Math.abs(a) * pace }, R: { x: mix(hand.x + (cart ? 0 : 5 * a * pace), touch.x, pat), y: mix(hand.y, touch.y, pat) },
       dy: -5 * Math.abs(Math.cos(stride)) * pace, tilt: .025 * a * pace + .07 * Math.max(sniff, pat), dx: 5 * Math.max(sniff, pat), eyes: pat > .5 || (pace > .9 && t % 5200 > 3900) ? 'happy' : 'open', open: pat > .5 ? .3 : 0 };
   }, pet(t, D) {
     const away = t > 900 && t < D - 1150, sniff = WALK.sniff(t), pat = WALK.pat(t), cart = !pet.poses.walk;
     if (!away) return { pose: 'sit', wag: 1.4 };
+    if (given.walker && pat > .02) return { pose: 'sit', x: mix(552, 402, pat), leash: true, wag: 1.5, shut: pat > .9, ha: -.05 * pat + pat * .03 * rub(t, 150), glad: pat > .9 };   // 坐下来让人摸头
     return { pose: cart ? 'sit' : 'walk', x: mix(cart ? 540 : 552, cart ? 470 : 408, pat), cart, leash: !cart, wag: .5 + pat, shut: pat > .5, ha: pat * .05 * rub(t, 150) + (cart ? .02 * rub(t, 260) : .02 * Math.sin(stride)), hy: (cart ? .04 : .26) * sniff + sniff * .03 * rub(t, 70) + .025 * Math.sin(stride * 2) * (1 - sniff), glad: pat > .5 };
   } },
   fetch: { name: '扔球', us: true, ms: 10500, pose(t, D) {
@@ -790,7 +793,7 @@ const motions = new Map();                          // 正在按下或回弹的�
 const bits = [], IDLE_FIRST = 8000, IDLE_GAP = 5000, SLEEP_AFTER = 75000;
 // 两分钟没有键鼠就出去遛弯，最多逛一分半；回来还没人就睡觉，每隔十分钟再出去一趟
 const WALK_AFTER = 120000, WALK_LONG = 90000, WALK_GAP = 600000;
-let out = 0, trip = 0, stride = 0, lastWalk = -1e9;      // out：出门的程度；trip：走过的路；stride：迈步的相位
+let out = 0, trip = 0, stride = 0, trot = 0, lastWalk = -1e9;      // out：出门的程度；trip：走过的路；stride：迈步的相位
 function start(id, manual) {
   act = { id, el: 0, manual, quit: false, next: null, at: now }; thrown.el = 1e9; lastPick = id; if (id === 'walk') lastWalk = now;
   if (ACTIONS[id].pet && pet.act) { pet.act.quit = true; pet.then = null; pet.act.el = Math.max(pet.act.el, pet.list[pet.act.id].ms - 700); }   // 宠物先放下手里的事
@@ -873,7 +876,7 @@ function loadPet(c) {
     // 同一套图里头应该一样大：两张图都标了眼睛时，按两眼的距离对齐
     const gap = q => q.eyes ? Math.hypot(q.eyes[0][0] - q.eyes[1][0], q.eyes[0][1] - q.eyes[1][1]) / q.unit : 0, fit = id !== 'sit' && gap(p) && gap(sit) ? clamp(gap(sit) / gap(p), .75, 1.35) : 1;
     const k = Math.min(base * sit.unit / p.unit * fit * (p.size || 1), 296 / w, 236 / h);
-    pet.poses[id] = { ...p, k, w, h, head: E, gap: e ? gap(p) * p.unit : w * .27, tail: TAILS[id], ...(id === 'walk' ? { gait: gait(p.open) } : {}) };
+    pet.poses[id] = { ...p, k, w, h, head: E, gap: e ? gap(p) * p.unit : w * .27, tail: TAILS[id], ...(id === 'walk' ? { gait: p.f1 ? { frames: true } : p.rig ? { rig: p.rig, cv: Object.assign(document.createElement('canvas'), { width: w, height: h }) } : gait(p.open) } : {}) };
   }
   if (pet.poses.walk && !pet.poses.walk.gait) delete pet.poses.walk;   // 分不清几条腿，就改坐推车
   pet.list = Object.fromEntries(Object.entries(PET_ACTIONS).filter(([, a]) => pet.poses[a.pose]).map(([id, a]) => [id, { ...a, name: a.names?.[pet.kind] || a.name }]));
@@ -965,6 +968,25 @@ function drawGait(G, img, ph, amount) {   // 把这一步的腿画到一张临�
   x.setTransform(1, 0, 0, 1, 0, 0);
   return c;
 }
+// 腿单独画好时用这个：身体一层，四条腿各一层。脚踩在地上时跟着地面往后走，抬起来时收腿、勾爪、往前迈
+const GAIT = { T: .56, D: .62, V: 96, off: [0, .4, .5, .9] };   // 一轮几秒；着地占多少；地面每秒退多少；近后、近前、远后、远前各晚多少
+function drawRig(G, p, img, ph, amount, rise) {
+  const c = G.cv, x = c.getContext('2d'), T = 1.5, S = GAIT.V * GAIT.D * GAIT.T / 2 / (p.k * rise), bob = amount * p.h * .009, dy = bob * (1.35 - Math.cos(ph * 2 + .6)), tip = .012 * Math.sin(ph * 2) * amount;
+  x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height); x.imageSmoothingQuality = 'high';
+  const cx = p.w * .45, cy = p.h * .75, body = (a, b) => [cx + (a - cx) - (b - cy) * tip, cy + (b - cy) + (a - cx) * tip + dy];
+  const limb = i => {
+    const l = G.rig[i], pic = p['l' + i], q = (((ph / 6.28318 - GAIT.off[i]) % 1) + 1) % 1, D = GAIT.D, u = q < D ? q / D : (q - D) / (1 - D), H = p.h;
+    const go = (q < D ? 1 - 2 * u : 2 * ease(u) - 1) * S * amount, up = q < D ? 0 : Math.sin(Math.PI * u ** .85) * H * .055 * amount, bend = (q < D ? .22 * clamp((u - .8) / .2) : mix(.22, -.06, u) + (i % 2 ? .5 : .32) * Math.sin(Math.PI * u ** .75)) * amount;
+    const [hx, hy] = body(l.hip[0], l.hip[1]), ax = l.foot[0] + go, y0 = l.hip[1], y1 = l.foot[1], ay = y1 - up, knee = (i % 2 ? 1 : -.8) * up * .5;
+    const at = y => {   // 这一行的中心落在哪里、转多少
+      const s = (y - y0) / (y1 - y0), rest = mix(l.hip[0], l.foot[0], clamp(s)); if (s >= 1) return [ax - Math.sin(bend) * (y - y1), ay + Math.cos(bend) * (y - y1), bend, l.foot[0]];
+      const e = s * s * (3 - 2 * s) * .4 + s * .6; return [rest + (hx - l.hip[0]) * (1 - e) + go * e + knee * Math.sin(Math.PI * s), mix(hy, ay, s), bend * ease((s - .25) / .75), rest];
+    };
+    x.setTransform(1, 0, 0, 1, hx - l.hip[0], hy - y0); x.drawImage(pic, 0, 0, pic.width, y0 - l.y + 1, l.x, l.y, pic.width, y0 - l.y + 1);   // 大腿根是整块的
+    for (let y = y0; y < l.y + pic.height; y += T) { const [a, b, r, m] = at(y), [a2, b2, , m2] = at(y + T), cs = Math.cos(r), sn = Math.sin(r), sx = ((a2 - a) - cs * (m2 - m)) / T, sy = ((b2 - b) - sn * (m2 - m)) / T, h = Math.min(T + 1, l.y + pic.height - y); x.setTransform(cs, sn, sx, sy, a - cs * m - sx * y, b - sn * m - sy * y); x.drawImage(pic, 0, y - l.y, pic.width, h, l.x, y, pic.width, h); }
+  };
+  limb(2); limb(3); x.setTransform(1, tip, -tip, 1, cy * tip, dy - cx * tip); x.drawImage(img, 0, 0); limb(0); limb(1); x.setTransform(1, 0, 0, 1, 0, 0); return c;
+}
 // 走路图没有时用的宠物推车，手柄伸到人手里
 function drawCart(hand, roll) {
   const wheel = x => { shape('#4c4a55', () => g.arc(x, -13, 13, 0, 7), 3.4); g.save(); g.translate(x, -13); g.rotate(roll); line(3, '#c9ced2', [-7, 0], [7, 0]); line(3, '#c9ced2', [0, -7], [0, 7]); g.restore(); };
@@ -1005,14 +1027,17 @@ function dish(left) {
 
 
 // 画一个姿势，脚底在原点。h 是平滑过的动作量
-function drawPose(id, h, eyes, sx, sy, breathe, ph = 0, amount = 0) {
+function drawPose(id, h, eyes, sx, sy, breathe, ph = 0, amount = 0, rise = 1) {
   const p = pet.poses[id], [ex, ey] = p.head, e = p.gap, [tx, ty, rx, ry] = (p.tail || [1, 1, 1, 1]).map((v, i) => v * (i % 2 ? p.h : p.w));
   const moves = [{ x: ex, y: ey + e * .2, r: e * 2.5, soft: .6, floor: [Math.min(ey + e * 1.05, p.h * .74), Math.min(ey + e * 2, p.h * .9)], px: ex, py: ey + e * 1.15, dx: h.hx * e, dy: h.hy * e - breathe * .012 * e, a: h.ha }];
   if (p.tail) moves.push({ x: tx, y: ty, r: p.w * .17, soft: .35, px: rx, py: ry, a: Math.sin(pet.wag) * pet.amp * .8 });
   if (id === 'play' || id === 'roll') { const [x, y] = id === 'play' ? [.76, .36] : [.8, .5]; moves.push({ x: x * p.w, y: y * p.h, r: p.w * .42, soft: .3, px: p.w * (id === 'play' ? .74 : .55), py: p.h * (id === 'play' ? 1 : .8), a: h.rear }); }
   if (id === 'scratch') moves.push({ x: ex + e * 1.5, y: ey + e * 1.25, r: e * .95, soft: .4, dy: h.limb * e * .07, dx: h.limb * e * .035 });
-  let img = eyes && p.closed ? p.closed : p.open; if (p.gait) img = drawGait(p.gait, img, ph, amount);
-  const [c, o] = warp ? warp.draw(img, moves, !!p.gait) : [img, 0];
+  let img = eyes && p.closed ? p.closed : p.open; if (p.f1) {   // 有画好的几张迈步图：收腿 → 小步 → 大步 → 小步，一张张换
+    const n = amount < .3 ? 0 : [0, 1, 2, 1][Math.floor(((ph / Math.PI) % 1) * 4)]; if (n) img = eyes && p.closed ? p['f' + n + 'c'] : p['f' + n];
+  } else if (p.rig) img = drawRig(p.gait, p, img, ph, amount, rise);
+  else if (p.gait) img = drawGait(p.gait, img, ph, amount);
+  const [c, o] = warp ? warp.draw(img, moves, !!p.gait && !p.f1) : [img, 0];
   g.save(); g.scale(sx, sy); g.imageSmoothingQuality = 'high'; g.drawImage(c, (-p.w / 2 - o) * p.k, (-p.h - o) * p.k + 3, (p.w + 2 * o) * p.k, (p.h + 2 * o) * p.k); g.restore();
 }
 function drawPet(t, dt) {
@@ -1044,16 +1069,16 @@ function drawPet(t, dt) {
       const a = headOf(d.from), b = headOf(d.pose), me = id === d.from ? a : b, w = id === d.from ? ease(d.since / DOWN) : 1 - (1 - (1 - clamp((d.since - DOWN) / UP)) ** 3), my = Math.sqrt(a.y * b.y);
       sy = mix(1, clamp(my / me.y, .75, 1.3), w); dx = ((a.x + b.x) / 2 - me.x) * w;
     }
-    g.save(); g.translate(dx, 0); drawPose(id, h, shut, h.sx, sy * h.sy * (1 + breathe * .006), breathe, stride * 1.25, pace * m); g.restore();
+    g.save(); g.translate(dx, 0); drawPose(id, h, shut, h.sx, sy * h.sy * (1 + breathe * .006), breathe, q.rig ? trot : stride * 1.25, pace * m, rise); g.restore();
   };
   const old = d.from && d.since < DOWN + FADE && d.poses[d.from];
-  const cart = duo?.cart && d.since > DOWN ? ease((act.el - 900) / 350) * ease((ACTIONS.walk.ms - act.el - 1150) / 300) : 0, rise = solo ? seg(out, .45, .85) : 1, lift = 30 * cart;
+  const cart = duo?.cart && d.since > DOWN ? ease((act.el - 900) / 350) * ease((ACTIONS.walk.ms - act.el - 1150) / 300) : 0, rise = solo ? seg(out, .45, .85) : given.walker ? mix(1, .8, seg(out, .1, .9)) : 1, lift = 30 * cart;
   // 头顶、鼻子和嘴在画面上的位置，人的手、球和零食都对着这里
   const K = q.k * rise, neck = { x: d.x + (q.head[0] + q.gap * (d.pose === 'walk' ? -.4 : 0) - q.w / 2) * K, y: DOG_Y - lift - (q.h - q.head[1] - q.gap * 1.02) * K };
   d.top = { x: d.x + (q.head[0] - q.w / 2) * K, y: DOG_Y - lift - (q.h - q.head[1] + q.gap * .75) * K }; d.nose = d.top.x; d.mouthY = DOG_Y - (q.h - q.head[1] - q.gap * .55) * K - h.hop;
   g.save(); g.translate(d.x, DOG_Y); g.scale(rise, rise);
   g.fillStyle = 'rgba(80,35,20,.2)'; g.beginPath(); g.ellipse(0, 1, (d.since < DOWN && old ? old.w * old.k : wide) * .46, 9, 0, 0, 7); g.fill();
-  g.translate(0, -h.hop - lift - (d.pose === 'walk' ? 3 * Math.abs(Math.sin(stride * 1.25)) * pace * m : 0));
+  g.translate(0, -h.hop - lift - (d.pose === 'walk' && !q.rig ? 3 * Math.abs(Math.sin(stride * 1.25)) * pace * m : 0));
   if (Math.abs(h.rock) > .002) { const r = q.h * q.k * .5, e = wide * .2; g.translate(h.rock * r, -Math.abs(Math.sin(h.rock)) * e); g.rotate(h.rock); }   // 像不倒翁一样贴着地晃
   if (d.since >= DOWN || !old) one(d.pose);
   if (old) {
@@ -1064,11 +1089,11 @@ function drawPet(t, dt) {
   if (cart > .02) { g.save(); g.translate(0, h.hop + lift); g.scale(cart, cart); drawCart({ x: fist.x - d.x, y: fist.y - DOG_Y }, trip / 13); g.restore(); }
   if (pop > .02) { const x = (q.head[0] - q.w / 2) * q.k; g.save(); g.translate(x, 0); g.scale(pop, pop); p.front(0); g.restore(); }
   g.restore();
-  if (duo?.leash && d.pose === 'walk') {   // 牵引绳：从人手里垂下来，再连到宠物脖子上
+  if (duo?.leash && (d.pose === 'walk' || given.walker)) {   // 牵引绳：从人手里垂下来，再连到宠物脖子上
     const v = ease((act.el - 1300) / 300) * ease((ACTIONS.walk.ms - act.el - 1200) / 300), sag = 26 + 5 * Math.sin(stride * 2) * pace + 4 * WALK.pat(act.el);
-    if (v > .02 && !solo) { g.save(); g.globalAlpha = v; g.lineCap = 'round'; for (const [w, c] of [[7, INK], [3.2, '#e2674c']]) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); g.moveTo(fist.x, fist.y); g.quadraticCurveTo((fist.x + neck.x) / 2, Math.max(fist.y, neck.y) + sag, neck.x, neck.y); g.stroke(); } g.restore(); }
+    if (v > .02 && !solo) { g.save(); g.globalAlpha = v; g.lineCap = 'round'; for (const [w, c] of [[7, INK], [3.2, '#e2674c']]) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); g.moveTo(fist.x, fist.y); g.quadraticCurveTo((fist.x + neck.x) / 2, Math.max(fist.y, neck.y) + sag, neck.x - 22 * WALK.pat(act.el), neck.y + 13 * WALK.pat(act.el)); g.stroke(); } g.restore(); }
   }
-  if (glad && t > d.bitAt) { add('heart', d.x - 80 + Math.random() * 150, DOG_Y - q.h * q.k * .9); d.bitAt = t + 260; }
+  if (glad && t > d.bitAt) { add('heart', d.x + 5 + Math.random() * 110, DOG_Y - q.h * q.k * .9); d.bitAt = t + 260; }
 }
 
 /* ---------- 每一帧 ---------- */
@@ -1086,7 +1111,7 @@ function drawNap(skull, breathe) {
   }
   const curled = f => { g.save(); g.translate(0, up + 350); g.scale(1, 1 + breathe * .012); g.translate(0, -350); f(); g.restore(); };
   curled(drawNest);
-  if (art.scarf && down > .5) curled(() => placed(312, 302, -.5, .7, () => g.drawImage(art.scarf, -92, -30, 184, 129)));
+  if (art.scarf && !art.sleep && down > .5) curled(() => placed(312, 302, -.5, .7, () => g.drawImage(art.scarf, -92, -30, 184, 129)));
   curled(drawPaws); drawHead(skull); curled(() => drawWrap(Math.sin(tailPhase) * .012));
   g.restore();
 }
@@ -1096,6 +1121,23 @@ const spot = () => ({ x: mix(CX, 262, out), y: mix(362, DOG_Y, out), z: mix(1, .
 const homeward = p => { const o = spot(); return { x: CX + (p.x - o.x) / o.z, y: o.foot + (p.y - o.y) / o.z }; };
 const outward = p => { const o = spot(); return { x: o.x + (p.x - CX) * o.z, y: o.y + (p.y - o.foot) * o.z }; };
 const asWalker = f => { if (out < .004) return f(); const o = spot(); g.save(); g.translate(o.x, o.y); g.scale(o.z, o.z); g.translate(-CX, -o.foot); f(); g.restore(); };
+// 画好的走路全身图（given.walker）：从坐着的头的位置接过来，两张脸对齐着交替淡入淡出。坐标都以两眼中点为准
+const WALKER = 335;   // 站着有多高
+function walkerAt() {
+  const w = given.walker, k = rig.k, [l, r] = rig.eyes, zf = WALKER / w.tall, zs = Math.hypot(r[0] - l[0], r[1] - l[1]) * k / w.gap * .885, e = ease(out / .62);
+  const sx = CX + head.dx + ((l[0] + r[0]) / 2 - rig.pivot[0]) * k, sy = rig.neckY + head.dy + ((l[1] + r[1]) / 2 - rig.pivot[1]) * k;
+  return { sx, sy, zs, x: mix(sx, 262 + (w.eye[0] - w.foot[0]) * zf, e), y: mix(sy, DOG_Y + 4 - (w.foot[1] - w.eye[1]) * zf, e), z: mix(zs, zf, e) };
+}
+const stepAt = () => pace < .3 ? 0 : Math.floor(((stride / Math.PI) % 1) * 4);   // 走到第几张图
+function drawWalker(t) {
+  const w = given.walker, a = walkerAt(), v = seg(out, .1, .38), pat = act?.id === 'walk' ? WALK.pat(act.el) : 0; if (v < .01) return;
+  const f = out < .6 && w.u ? w.u : [w.g, w.s, w.b, w.s][stepAt()], fc = f === w.u ? w.u : f === w.g ? w.gc : f === w.s ? w.sc : w.bc, near = pat > .02 && pet.pose === 'sit' && Math.abs(pet.x - 402) < 30, happy = near || head.eyes !== 'open' || out < .78 /* 先眨一下眼，再转过头看宠物 */;
+  const zf = WALKER / w.tall, show = seg(out, .5, .9);
+  g.save(); g.globalAlpha = show; g.fillStyle = 'rgba(80,35,20,.2)'; g.beginPath(); g.ellipse(262, DOG_Y + 1, 62, 8, 0, 0, 7); g.fill(); g.restore();
+  const paint = (img, o = 0) => { g.save(); g.translate(a.x, a.y - 4 * Math.abs(Math.sin(stride)) * pace); g.translate(0, (w.foot[1] - w.eye[1]) * a.z); g.rotate(.018 * Math.sin(stride) * pace); g.translate(0, -(w.foot[1] - w.eye[1]) * a.z); g.scale(a.z, a.z); g.imageSmoothingQuality = 'high'; g.drawImage(img, -w.eye[0] - o, -w.eye[1] - o); g.restore(); };
+  if (near) { const [px, py] = w.palm; if (warp) paint(...warp.draw(w.p, [{ x: px, y: py, r: 150, soft: .25, dx: 7 * Math.sin(t / 150), dy: 3 * Math.sin(t / 75) }], false)); else paint(w.p); }
+  else fade(v, () => { g.save(); if (out < .62) { g.beginPath(); g.rect(-60, -100, W + 120, 100 + DOG_Y + 5); g.clip(); } paint(happy ? fc : f); g.restore(); });
+}
 // 两条腿：一条往前迈时另一条往后，抬起来的那条短一点
 function drawLegs() {
   const o = spot(), hip = 336 + body.dy, a = Math.sin(stride) * pace, b = Math.cos(stride) * pace;
@@ -1155,8 +1197,8 @@ function step(t, dt) {
     h.x = to(h.x || S.x, q ? mix(S.x, q.x, v) : S.x, 24); h.y = to(h.y || S.y, q ? mix(S.y, q.y, v) : S.y, 24);
     h.u = clamp((Math.hypot(h.x - S.x, h.y - S.y) - 1) / 30);
   }
-  out = to(out, p.out || 0, 20); if (!p.out && out < .004) out = 0; pace = p.pace || 0; stride += s * 6.4 * pace; trip += s * 128 * pace;
-  { const v = act?.id === 'walk' ? WALK.pat(act.el) : 0, q = outward({ x: mix(hands.R.x, hands.L.x, v), y: mix(hands.R.y, hands.L.y, v) }); fist.x = q.x; fist.y = q.y; }
+  out = to(out, p.out || 0, 20); if (!p.out && out < .004) out = 0; pace = p.pace || 0; stride += s * 6.4 * pace; trip += s * (pet.poses.walk?.rig ? GAIT.V : 128) * pace; trot += s * 6.28318 / GAIT.T * pace;
+  { const v = act?.id === 'walk' ? WALK.pat(act.el) : 0, q = outward({ x: mix(hands.R.x, hands.L.x, v), y: mix(hands.R.y, hands.L.y, v) }); fist.x = q.x; fist.y = q.y; if (given.walker && mode === 'both') { const a = walkerAt(), w = given.walker, hand = w.hand?.[['g', 's', 'b', 's'][stepAt()]] || w.fist, z = i => mix(hand[i], w.back[i], v); fist.x = a.x + (z(0) - w.eye[0]) * a.z; fist.y = a.y + (z(1) - w.eye[1]) * a.z; } }
   fold = to(fold, p.fold || 0, 20); nap = to(nap, p.nap || 0, 22);
   // 打字和鼠标：以下的节奏、悬停位置和换手规则与一二相同
   const useMouse = mouse.until > t && !act; let leftKey = null, rightKey = null, activeKey = null;
@@ -1210,15 +1252,17 @@ function step(t, dt) {
     drawReach(hands.L, -1, layer); drawReach(hands.R, 1, layer); g.restore();
   };
   const skull = { ...head, dx: head.dx + body.x - body.dx, dy: head.dy + drop * rig.s + hit * 5, tilt: head.tilt + body.a, squash: head.squash + hit * .008 };
-  const desk = 1 - seg(out, .12, .6), packed = f => { if (desk > .01) fade(desk, () => { g.save(); if (out) { g.translate(CX, 394); g.scale(mix(.8, 1, desk), mix(.8, 1, desk)); g.translate(-CX, -394); } f(); g.restore(); }); };
+  const desk = given.walker && !rig.fur ? 1 - seg(out, .3, .68) : 1 - seg(out, .12, .6), packed = f => { if (desk > .01) fade(desk, () => { g.save(); if (out) { g.translate(CX, 394); g.scale(mix(.8, 1, desk), mix(.8, 1, desk)); g.translate(-CX, -394); } f(); g.restore(); }); };
   if (out > .004) {
     drawPark(seg(out, .3, 1)); packed(() => drawChair(body.x * .58));
     const sit = () => { drawTail(); drawBody(); };
     if (rig.fur) { if (out < .5) { g.save(); g.beginPath(); g.rect(-60, -100, W + 120, 100 + KB + 50); g.clip(); g.translate(0, 340 * seg(out, 0, .45)); sit(); drawScarf(); drawHead(skull); g.restore(); } }
+    else if (given.walker) { if (out < .5) { const a = walkerAt(), z = a.z / a.zs; fade(1 - seg(out, .3, .48), () => { g.save(); g.translate(a.x, a.y); g.scale(z, z); g.translate(-a.sx, -a.sy); g.beginPath(); g.rect(-60, -100, W + 120, 100 + KB + 50); g.clip(); sit(); drawScarf(); drawHead(skull); g.restore(); }); } }
     else asWalker(() => { drawLegs(); sit(); inBear(() => { g.fillStyle = rig.trim; g.beginPath(); g.roundRect(76.5, 198.5, 87, 12.5, 4.5); g.fill(); g.lineWidth *= .8; g.stroke(); }); reachers('back'); drawShirt(); });
   } else if (nap > .004) drawNap(skull, breathe);
   else { drawChair(body.x * .58); drawTail(); drawBody(); reachers('back'); if (Math.max(hands.L.wide * hands.L.u, hands.R.wide * hands.R.u) > .02) drawShirt(); drawScarf(); }
-  if (out > .004) { packed(() => { drawKeyboard(); drawMouse(); }); if (!rig.fur) asWalker(() => { drawArms(true); drawHead(skull); reachers('front'); }); }
+  if (given.walker && !rig.fur && out > .004 && out < .68) drawWalker(t);   // 刚站起来时还在桌子后面
+  if (out > .004) { packed(() => { drawKeyboard(); drawMouse(); }); if (!rig.fur && !given.walker) asWalker(() => { drawArms(true); drawHead(skull); reachers('front'); }); }
   else { drawKeyboard(); drawMouse(); drawArms(true); drawFold(fold); }
   if (nap <= .004 && out <= .004) drawHead(skull);
   if (p.goods) { g.save(); g.beginPath(); g.rect(-60, -100, W + 120, 100 + KB - 1.5); g.clip(); p.goods(); g.restore(); }   // 道具从键盘后面拿上来
@@ -1229,13 +1273,14 @@ function step(t, dt) {
     else if (joy > .05) { add('heart', CX - 110 + Math.random() * 220, top + 16); bitAt = t + 260; }
     else if (p.sweat || (speed > .85 && t - busySince > 3000)) { const x = Math.random() < .5 ? -1 : 1; add('sweat', CX + x * 122, top + 40); bits.at(-1).p = x < 0 ? Math.PI : 0; bitAt = t + 330; }
   }
-  drawPet(t, dt); if (out > .9 && !rig.fur && act?.id === 'walk' && WALK.pat(act.el) > .15) asWalker(() => drawReach({ ...hands.R, hold: .3 }, 1, 'front'));   // 摸头的手在宠物前面
+  drawPet(t, dt); if (given.walker && !rig.fur && out >= .68) drawWalker(t);
+  if (out > .9 && !rig.fur && !given.walker && act?.id === 'walk' && WALK.pat(act.el) > .15) asWalker(() => drawReach({ ...hands.R, hold: .3 }, 1, 'front'));   // 摸头的手在宠物前面
   if (act && ACTIONS[act.id].over) { g.save(); if (act.el < 1000) { g.beginPath(); g.rect(-60, -100, W + 120, 100 + KB - 1.5); g.clip(); } ACTIONS[act.id].over(act.el, ACTIONS[act.id].ms); g.restore(); }   // 手刚抬起来时，手里的东西还在键盘后面
   drawBits(dt);
 }
 let prev = 0, running = false;
 function frame(t) { const dt = Math.min(50, t - prev || 16); prev = t; step(t, dt); if (document.hidden) running = false; else requestAnimationFrame(frame); }
-const run = () => { if (!running && art) { running = true; prev = performance.now(); requestAnimationFrame(frame); } };
+const run = () => { if (!running && art && !still) { running = true; prev = performance.now(); requestAnimationFrame(frame); } };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) run(); });
 function size() { const r = cv.clientWidth, d = Math.min(2.5, devicePixelRatio || 1); cv.width = Math.round(r * d); cv.height = Math.round(r * d * H / W); }
 cv.style.aspectRatio = W + '/' + H; size(); new ResizeObserver(size).observe(cv);
@@ -1318,7 +1363,7 @@ function openActs(top, title, list, play) {   // 右边放不下就往左边展�
 }
 (page ? document : cv).addEventListener('contextmenu', e => {
   e.preventDefault(); if (e.target.closest('.menu')) return;
-  if (host) { host.menu(GROUPS.map(([key, title, list]) => [key, title, Object.entries(list).map(([id, a]) => [id, a.name])]), given.petHead ? mode : ''); return; }   // 桌面版用系统菜单，不受小窗口大小限制
+  if (host) { host.menu(GROUPS.map(([key, title, list]) => [key, title, Object.entries(list).map(([id, a]) => [id, a.name])]), given.petHead && given.person ? mode : ''); return; }   // 桌面版用系统菜单，不受小窗口大小限制
   const r = cv.getBoundingClientRect(), key = !e.clientX && !e.clientY;
   openMenu(key ? r.left + r.width / 2 : e.clientX, key ? r.top + r.height / 2 : e.clientY); if (key) menu.firstChild.focus();
 });
@@ -1336,9 +1381,9 @@ addEventListener('keydown', e => {   // 菜单开着时，按键归菜单
   e.preventDefault(); e.stopImmediatePropagation();
 }, true);
 
-// 切换谁上班。没有宠物头像的旧文件只能是 both
+// 切换谁上班。没有宠物头像的旧文件只能是 both；单独版里没有人，只能是 pet
 function setMode(m) {
-  mode = m === 'pet' && given.petHead ? 'pet' : 'both'; OFF = mode === 'pet' ? W / 2 - CX : 0; act = null; fold = nap = out = pace = 0; pet.x = DOG_X; lastWalk = -1e9; for (const h of [hands.L, hands.R]) h.u = h.x = h.y = 0;
+  mode = given.petHead && (m === 'pet' || !given.person) ? 'pet' : 'both'; OFF = mode === 'pet' ? W / 2 - CX : 0; act = null; fold = nap = out = pace = 0; pet.x = DOG_X; lastWalk = -1e9; for (const h of [hands.L, hands.R]) h.u = h.x = h.y = 0;
   me = mode === 'pet' ? given.pet || '宠物' : given.owner || '我'; loadPerson(mode === 'pet' ? given.petHead : given.person, given, mode === 'pet'); buildMenu(); closeMenu(); wake();
 }
 
@@ -1346,7 +1391,7 @@ function setMode(m) {
 return {
   cv, step, ACTIONS, pet, hands,
   load(c, m) { given = c; loadPet(c); badge = c.badge || null; now = performance.now(); setMode(m || c.mode || 'both'); run(); },
-  press, setMode, get mode() { return mode; }, get now() { return act && act.id; },
+  press, lift: keyUp, setMode, get mode() { return mode; }, get now() { return act && act.id; },
   play: id => setAct(id, true), playPet: id => setPet(id, true), petPet,
   reset: () => { act = null; out = 0; pet.x = DOG_X; wake(); pet.act = null; pet.then = null; pet.next = 1e12; },
 };

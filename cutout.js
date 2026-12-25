@@ -40,17 +40,21 @@ const Cutout = (() => {
   }
 
   // 去背景。返回裁好的画布和提示
-  function cut(img) {
-    const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height, f = min(1, SIZE / max(iw, ih)), w = round(iw * f), h = round(ih * f);
+  function cut(img, size = SIZE) {
+    const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height, f = min(1, size / max(iw, ih)), w = round(iw * f), h = round(ih * f);
     const c = canvas(w, h), x = ctx(c); x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, w, h);
     const im = x.getImageData(0, 0, w, h), d = im.data, N = w * h, bg = background(d, w, h), note = [];
     if (bg.type === 'photo') throw Object.assign(new Error('photo'), { code: 'photo' });
     const a = new Float32Array(N);
     if (bg.type === 'clear') for (let p = 0; p < N; p++) a[p] = d[p * 4 + 3] / 255;
-    else if (bg.type === 'key') for (let p = 0, i = 0; p < N; p++, i += 4) {
-      const spill = bg.k > 0 ? d[i + 1] - max(d[i], d[i + 2]) : min(d[i], d[i + 2]) - d[i + 1];
+    else if (bg.type === 'key') {
+      const spillAt = i => bg.k > 0 ? d[i + 1] - max(d[i], d[i + 2]) : min(d[i], d[i + 2]) - d[i + 1], back = new Uint8Array(N); for (let p = 0; p < N; p++) back[p] = spillAt(p * 4) > bg.full * .3 ? 1 : 0;
+      const edge = grow(back, w, h, 4); for (let p = 0, i = 0; p < N; p++, i += 4) {
+      if (!edge[p]) { a[p] = 1; continue; }   // 离背景远的绿色是衣服本来的颜色，不动
+      const spill = spillAt(i);
       a[p] = spill > bg.full * .75 ? 0 : 1 - min(1, max(0, (spill - 14) / (bg.full * .75 - 14)));
       if (spill > 5) { if (bg.k > 0) d[i + 1] = max(d[i], d[i + 2]); else { d[i] = min(d[i], d[i + 1] + 5); d[i + 2] = min(d[i + 2], d[i + 1] + 5); } }
+      }
     } else {   // 白底之类：只从外往里去掉相近的颜色，主体里面同色的地方保留
       const dist = i => max(abs(d[i] - bg.c[0]), abs(d[i + 1] - bg.c[1]), abs(d[i + 2] - bg.c[2])), like = new Uint8Array(N); for (let p = 0; p < N; p++) like[p] = dist(p * 4) < 34 ? 1 : 0;
       const { id, list } = blobs(like, w, h), out = new Set(); for (let k = 0; k < w; k++) out.add(id[k]).add(id[N - 1 - k]); for (let k = 0; k < h; k++) out.add(id[k * w]).add(id[k * w + w - 1]); out.delete(0);
@@ -76,7 +80,7 @@ const Cutout = (() => {
     }
     for (let p = 0; p < N; p++) d[p * 4 + 3] = round(a[p] * 255);
     x.putImageData(im, 0, 0); const o = canvas(x1 - x0 + 5, y1 - y0 + 5); ctx(o).drawImage(c, 2 - x0, 2 - y0);
-    return { img: o, unit: max(w, h) / 1000, note };   // unit：同一套图用同样的画幅，按它换算大小
+    return { img: o, at: [x0 - 2, y0 - 2], unit: max(w, h) / 1000, note };   // unit：同一套图用同样的画幅，按它换算大小
   }
 
   // 找两只眼睛：两块大小相近、左右分开的深色圆块。找不到返回 null，由用户自己标。
@@ -119,11 +123,12 @@ const Cutout = (() => {
   // 用周围干净的颜色把几块椭圆填平（眼睛、嘴）
   function fill(c, spots, spread) {
     const w = c.width, h = c.height, o = canvas(w, h), x = ctx(o); x.drawImage(c, 0, 0);
-    for (const { x: cx, y: cy, rx, ry, tilt = 0, core = 0 } of spots) {
+    for (const { x: cx, y: cy, rx, ry, tilt = 0, core = 0, skin } of spots) {
       const pad = spread * 2.2, X = max(0, round(cx - rx - pad)), Y = max(0, round(cy - ry - pad)), W = min(w, round(cx + rx + pad)) - X, H = min(h, round(cy + ry + pad)) - Y; if (W < 3 || H < 3) continue;
       const im = x.getImageData(X, Y, W, H), d = im.data, N = W * H, C = Math.cos(tilt), S = Math.sin(tilt), q = new Float32Array(N), ring = [[], [], []];
       for (let p = 0; p < N; p++) { const u = p % W + X - cx, v = (p - p % W) / W + Y - cy, e = hypot((u * C + v * S) / rx, (v * C - u * S) / ry); q[p] = e; if (e > 1 && e < 1.35 && d[p * 4 + 3] > 240) for (let k = 0; k < 3; k++) ring[k].push(d[p * 4 + k]); }
-      const base = ring.map(median), ok = new Float32Array(N), sum = [0, 1, 2].map(() => new Float32Array(N));
+      let base = ring.map(median); if (skin && max(...base.map((v, k) => abs(v - skin[k]))) > 24) base = skin;   // 眼镜框会把取到的颜色带偏，这时用脸上的肤色
+      const ok = new Float32Array(N), sum = [0, 1, 2].map(() => new Float32Array(N));
       const line = new Uint8Array(N); for (let p = 0; p < N; p++) line[p] = d[p * 4 + 3] > 200 && lum(d, p * 4) < lum(base, 0) * .5 ? 1 : 0;
       const bl = blobs(line, W, H), long = bl.list.map(b => b && (b.x1 - b.x0 > rx * 2.15 || b.y1 - b.y0 > ry * 2.4 || b.x0 < 1 || b.y0 < 1 || b.x1 > W - 2 || b.y1 > H - 2));   // 刘海、眼镜框这类长线条不抹掉
       for (let p = 0; p < N; p++) if (q[p] > 1.04 && d[p * 4 + 3] > 250 && max(abs(d[p * 4] - base[0]), abs(d[p * 4 + 1] - base[1]), abs(d[p * 4 + 2] - base[2])) < 36) { ok[p] = 1; for (let k = 0; k < 3; k++) sum[k][p] = d[p * 4 + k]; }
@@ -163,6 +168,11 @@ const Cutout = (() => {
     const near = blobs(grow(m, W, H, 3), W, H).list.filter(b => b && b.y1 < H - 1 && b.x1 - b.x0 > gap * .1 && abs((b.x0 + b.x1) / 2 + X - mx) < gap * .16); if (!near.length) return none;
     const low = near.sort((a, b) => b.y1 - a.y1)[0]; return [(low.x0 + low.x1) / 2 + X, low.y1 + Y - 3 - 20];
   }
+  // 肤色：脸上取五处，用不深不浅的那一处，这样碰到眼镜框或刘海也不会取错
+  function faceColor(o, eyes, mouth) {
+    const mx = (eyes[0][0] + eyes[1][0]) / 2, my = (eyes[0][1] + eyes[1][1]) / 2, gap = hypot(eyes[1][0] - eyes[0][0], eyes[1][1] - eyes[0][1]), low = mouth[1] - my;
+    return [[mx - gap * .3, my + low * .6], [mx + gap * .3, my + low * .6], [mx, my + low * .72], [mouth[0] - gap * .1, mouth[1] + low * .28], [mouth[0] + gap * .1, mouth[1] + low * .28]].map(([a, b]) => colorAt(o, a, b, 7)).sort((a, b) => lum(a, 0) - lum(b, 0))[2];
+  }
   // pet：宠物的头，用在“宠物自己上班”里
   function person(src, mark, pet = false) {
     const [l, r] = mark.eyes, gap = hypot(r[0] - l[0], r[1] - l[1]), mid = [(l[0] + r[0]) / 2, (l[1] + r[1]) / 2], c = src.img;
@@ -170,8 +180,8 @@ const Cutout = (() => {
     const col = ctx(c).getImageData(min(c.width - 1, max(0, round(mid[0]))), 0, 1, c.height).data; let chin = c.height - 1; while (chin > mid[1] && col[chin * 4 + 3] < 128) chin--;
     const top = 0;
     const s = pet ? min(560 / max(1, chin - top), 700 / c.width) : min(sqrt(652 / max(1, chin - top) * (255 / gap)), 690 / max(1, chin - top), 820 / c.width), o = canvas(c.width * s, c.height * s), x = ctx(o); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, o.width, o.height);
-    const at = p => [p[0] * s, p[1] * s], eyes = [at(l), at(r)], R = mark.r * s, mouth = pet ? petMouth(o, eyes) : at(mark.mouth), skin = pet ? mainColor(o) : colorAt(o, eyes[0][0] * .5 + mouth[0] * .5, eyes[0][1] * .45 + mouth[1] * .55, 8);
-    const none = fill(o, eyeSpots(eyes, R, pet ? 1.24 : 1.5), pet ? 9 : 13), mr = pet ? [min(80, max(46, gap * s * .27)), 25] : [min(110, max(60, gap * s * .29, (mark.mouthW || 0) * s * .5 + 14)), min(52, max(27, (mark.mouthH || 0) * s * .5 + 14))], my = mouth[1] + (pet ? 13 : 0), patch = fill(o, [{ x: mouth[0], y: my, rx: mr[0], ry: mr[1], core: 9 }], 11), chinAt = [round(mouth[0] - mr[0] - 8), round(my - mr[1] - 6)], ch = canvas(mr[0] * 2 + 16, mr[1] * 2 + 12), k = ctx(ch);
+    const at = p => [p[0] * s, p[1] * s], eyes = [at(l), at(r)], R = mark.r * s, mouth = pet ? petMouth(o, eyes) : at(mark.mouth), skin = pet ? mainColor(o) : faceColor(o, eyes, mouth);
+    const none = fill(o, eyeSpots(eyes, R, pet ? 1.24 : 1.5).map(e => pet ? e : { ...e, skin }), pet ? 9 : 13), mr = pet ? [min(80, max(46, gap * s * .27)), 25] : [min(110, max(60, gap * s * .29, (mark.mouthW || 0) * s * .5 + 14)), min(52, max(27, (mark.mouthH || 0) * s * .5 + 14))], my = mouth[1] + (pet ? 13 : 0), patch = fill(o, [{ x: mouth[0], y: my, rx: mr[0], ry: mr[1], core: 9 }], 11), chinAt = [round(mouth[0] - mr[0] - 8), round(my - mr[1] - 6)], ch = canvas(mr[0] * 2 + 16, mr[1] * 2 + 12), k = ctx(ch);
     k.drawImage(patch, -chinAt[0], -chinAt[1]); k.globalCompositeOperation = 'destination-in'; k.translate(ch.width / 2, ch.height / 2); k.scale(mr[0] / mr[1], 1); const g = k.createRadialGradient(0, 0, mr[1] * .86, 0, 0, mr[1]); g.addColorStop(0, '#000'); g.addColorStop(1, '#0000'); k.fillStyle = g; k.fillRect(-199, -199, 398, 398);
     return { open: o, none, chin: ch, chinAt, eyes, r: R, mouth, pivot: [mid[0] * s, chin * s - 7], skin: css(skin), shadow: css(skin, .9), ink: lum(skin, 0) < 90 ? '#e6d3c6' : INK, lip: pet ? lum(skin, 0) < 90 ? '#e6d3c6' : INK : lum(skin, 0) > 120 ? '#a8483f' : '#5e2320', blink: mark.blink !== false };
   }
