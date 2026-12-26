@@ -21,7 +21,7 @@ export default {
       return new Response(r.body, { headers: { ...headers, 'content-type': 'application/octet-stream', ...(r.headers.get('content-length') ? { 'content-length': r.headers.get('content-length') } : {}) } });
     }
     if (request.method === 'GET' && url.pathname === '/') return Response.redirect(new URL('.', env.SETTINGS_URL).href, 302);   // 点错地址的人送回网站
-    if (request.method !== 'POST' || !['/draw', '/check'].includes(url.pathname)) return fail(404, 'nothing-here');
+    if (request.method !== 'POST' || !['/draw', '/say', '/check'].includes(url.pathname)) return fail(404, 'nothing-here');
     if (!allowed) return fail(403, 'origin');
     if (!env.GEMINI_API_KEY || !env.INVITE_CODE) return fail(503, 'not-ready');
 
@@ -29,6 +29,7 @@ export default {
     if (!await same(decode(request.headers.get('x-invite') || ''), env.INVITE_CODE.trim())) return fail(await counter.wrong(who) ? 403 : 429, 'invite');
     if (url.pathname === '/check') return Response.json({ ok: true }, { headers });
 
+    if (url.pathname === '/say') return say(request, url, env, counter, headers, fail);
     if (Number(request.headers.get('content-length') || 0) > MAX_BODY) return fail(413, 'too-big');
     const body = await request.text(); if (body.length > MAX_BODY) return fail(413, 'too-big');
     const images = body.split('\n'), note = images.at(-1).startsWith('!') ? words(images.pop().slice(1)) : ''; if (images.length > MAX_IMAGES || !images.every(s => s.length > 100 && PART.test(s))) return fail(400, 'bad-image');
@@ -54,6 +55,20 @@ export default {
   },
 };
 
+// 宣传视频的解说：正文一行一句，念成一段，句子之间停一下。声音和语气写在 draw.json 的 speech 里
+const MAX_LINES = 12, MAX_LINE = 60, MAX_SAY = 120;
+async function say(request, url, env, counter, headers, fail) {
+  const lines = (await request.text()).slice(0, 2000).split('\n').map(s => s.replace(/[\u0000-\u001f<>|]/g, ' ').trim()).filter(Boolean); if (!lines.length || lines.length > MAX_LINES || lines.some(s => s.length > MAX_LINE)) return fail(400, 'step');
+  let speech; try { const r = await fetch(env.SETTINGS_URL, { cf: { cacheTtl: 120, cacheEverything: true } }); if (!r.ok) throw 0; speech = (await r.json()).speech; } catch { return fail(503, 'settings'); }
+  const voice = url.searchParams.get('voice') || ''; if (!speech || !MODEL.test(speech.model) || !speech.voices?.includes(voice)) return fail(400, 'step');
+  const day = new Date().toISOString().slice(0, 10); if (!await counter.spoke(day, MAX_SAY)) return fail(429, 'day-full');
+  const text = lines.join(' <long pause> '), send = (part, config) => fetch(`${env.GEMINI_BASE || 'https://generativelanguage.googleapis.com'}/v1beta/models/${speech.model}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY }, body: JSON.stringify({ contents: [{ role: 'user', parts: [part] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: config } } }) });
+  let r; try { r = await send({ text, speech_metadata: { style: speech.style } }, { voice }); if (r.status === 400) { await r.body?.cancel(); r = await send({ text }, { prebuiltVoiceConfig: { voiceName: voice } }); } } catch { await counter.spoke(day, 0); return fail(502, 'gemini'); }   // 400：换成旧的写法再试一次
+  if (r.ok) return new Response(r.body, { headers: { ...headers, 'content-type': 'application/json' } });
+  await counter.spoke(day, 0); let why = ''; try { why = (await r.json()).error?.status || ''; } catch {} console.error('gemini say', r.status, why);
+  return fail(r.status === 429 ? 429 : 502, r.status === 402 ? 'no-credit' : r.status === 429 ? 'busy' : [400, 401, 403, 404].includes(r.status) ? 'setup' : 'gemini');
+}
+
 // 密钥能不能用、模型在不在：只查模型信息，不出图、不花钱，结果记 5 分钟
 let checked = { at: 0, status: 0 };
 async function works(env) {
@@ -78,6 +93,7 @@ export class Counter extends DurableObject {
     const a = this.get(day, 'all'), b = this.get(day, who); if (a >= maxDay) return -1; if (b >= maxWho) return -2;
     this.add(day, 'all', 1); this.add(day, who, 1); return maxWho - b - 1;
   }
+  spoke(day, max) { if (!max) { this.add(day, 'say', -1); return true; } if (this.get(day, 'say') >= max) return false; this.add(day, 'say', 1); return true; }   // 解说单独数；max 为 0：没念成，退回
   back(day, who) { this.add(day, 'all', -1); this.add(day, who, -1); }
   wrong(who) { const day = new Date().toISOString().slice(0, 10), id = 'x' + who; this.add(day, id, 1); return this.get(day, id) <= 30; }   // 同一个人一天最多猜 30 次暗号
 }

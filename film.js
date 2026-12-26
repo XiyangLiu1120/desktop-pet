@@ -51,19 +51,20 @@ const Film = (() => {
     const s = .92, d = ease((f - 72) / 28), up = sin(PI * clamp((f - 68) / 36)) * 26, X = one ? mix(294, -92, d) : mix(262, 20, d); layer(0, 810, s, X, 1172 + y - 446 * s - up);
     if (f > 46) { const a = ease((f - 46) / 20), hx = X + (one ? 470 : 668) * s, hy = 1172 + y - (one ? 60 : 95) * s - up; arrow(mix(960, hx, a), mix(1230 + y, hy, a), .95); } x.restore();
     box(4, 1236 + y, 1072, 62, [8, 8, 40, 40], '#fff6ee', 6); box(450, 1240 + y, 180, 20, [0, 0, 14, 14], INK); x.restore();
-    if (own?.lines) { if (f >= 34) { title(own.lines, f - 34); small(f < 76 ? own.sub : '想放哪儿，就拖到哪儿', f < 76 ? f - 46 : f - 76); } return; }
+    if (own?.lines) { if (f >= 24) { title(own.lines, f - 24); small(f < 76 ? own.sub : '想放哪儿，就拖到哪儿', f < 76 ? f - 46 : f - 76); } return; }
     if (f >= 34) { title(['它是电脑桌宠', '就住在桌面上'], f - 34); small(f < 76 ? one ? '我敲键盘，它也跟着敲' : '我写文档，它在旁边陪着' : '想放哪儿，就拖到哪儿', f < 76 ? f - 46 : f - 76); }
   }
   const pill = (X, Y, w, h, t, on) => { if (on) box(X, Y, w, h, 12, '#a8301b'); x.fillStyle = on ? '#fff' : INK; font(30); x.textBaseline = 'middle'; x.fillText(t, X + 18, Y + h / 2 + 1); };
   const SWAP = 52;   // 两人版：右键一点，主人下班、宠物上班
-  function swap(f) {
+  function swap(f, n, own) {   // own：宣传视频里的说法
+ 
     const done = f >= SWAP, pop = done ? mix(.82, 1, back((f - SWAP) / 9)) : 1, s = 1.15, foot = 1424;
     monitor(MINT, f, 0, () => {
       x.save(); x.translate(540, foot); x.scale(pop, pop); x.translate(-540, -foot); layer(0, 810, s, 540 - 405 * s, foot - 444 * s); x.restore();
       if (f > 16 && !done) { const X = 560, Y = 900, rows = ['一起玩', `${name()}的动作`, '换宠物上班']; font(30); const w = max(...rows.map(t => x.measureText(t).width)) + 60; box(X, Y, w, rows.length * 58 + 20, 18, '#fff6ee', 5); rows.forEach((t, i) => pill(X + 10, Y + 10 + i * 58, w - 20, 58, t, i === 2 && f > 34)); }
       if (!done) { const a = ease((f - 4) / 11), b = ease((f - 24) / 11); arrow(mix(mix(900, 552, a), 660, b), mix(mix(1380, 892, a), 1052, b), .9); }
     });
-    if (done) { title(['换它来坐班', '我去休息'], f - SWAP); small('想换回来，再点一下就好', f - SWAP - 12); } else { title(['今天不想上班？', '右键点一下'], f + 4); small('谁来上班，随时能换', f - 10); }
+    if (done) { title(own ? ['换它来坐班', '替你敲键盘'] : ['换它来坐班', '我去休息'], f - SWAP); small('想换回来，再点一下就好', f - SWAP - 12); } else { title(own ? ['干累了？', '右键点一下'] : ['今天不想上班？', '右键点一下'], f + 4); small('谁来上班，随时能换', f - 10); }
   }
   const animal = () => C.kind === 'dog' || C.kind === 'cat';
   // beats：几拍；act、pet：人和宠物的动作；from：从动作的第几毫秒开始；keys：在敲键盘；k：桌宠画多大
@@ -155,7 +156,7 @@ const Film = (() => {
   }
 
   /* ---------- 宣传：先放两张照片，再变成桌宠。C.photos = { me, pet }；o 是这一期的文案和底色（promo.js） ---------- */
-  const COLORS = { BLUE, PINK, RED, YELLOW, BLUSH, MINT }, AI = '人物和宠物照片由 AI 生成';
+  const COLORS = { BLUE, PINK, RED, YELLOW, BLUSH, MINT }, AI = '人物和宠物照片由 AI 生成', AI2 = '照片和解说声音由 AI 生成';
   const trims = new WeakMap(), figure = w => {   // 去掉四周的空白，人和宠物才能一样撑满相纸
     const i = w === 'me' ? C.walker.u || C.walker.g : C.poses.sit.open; if (trims.has(i)) return trims.get(i); const d = i.getContext('2d').getImageData(0, 0, i.width, i.height).data; let a = i.width, b = i.height, c = 0, e = 0;
     for (let y = 0; y < i.height; y++) for (let u = 0; u < i.width; u++) if (d[(y * i.width + u) * 4 + 3] > 40) { a = min(a, u); c = max(c, u); b = min(b, y); e = max(e, y); }
@@ -168,34 +169,35 @@ const Film = (() => {
     box(-w / 2, -h / 2, w, h, 14, '#fffaf5', 6); if (flip < .5) cover(C.photos[who], -w / 2 + p, -h / 2 + p, w - p * 2, ph); else { x.fillStyle = bg; x.fillRect(-w / 2 + p, -h / 2 + p, w - p * 2, ph); inside(figure(who), -w / 2 + p * 2, -h / 2 + p * 2, w - p * 4, ph - p * 1.6); } x.restore();
   }
   function spark(cx, cy, r, f) { if (f < 0 || f > 18) return; const u = out(f / 18); x.save(); x.lineCap = 'round'; x.lineWidth = 14 * (1 - u) + 2; for (let i = 0; i < 12; i++) { const a = i / 12 * PI * 2; x.strokeStyle = ['#ffc62e', '#fffaf5', '#ff7d5c'][i % 3]; x.beginPath(); x.moveTo(cx + cos(a) * r * mix(.7, 1.05, u), cy + sin(a) * r * mix(.7, 1.05, u)); x.lineTo(cx + cos(a) * r * mix(.8, 1.3, u), cy + sin(a) * r * mix(.8, 1.3, u)); x.stroke(); } x.restore(); }
-  const mark = (X, Y, z = 36) => { x.save(); x.globalAlpha = .75; font(z); x.fillStyle = INK; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(AI, X, Y); x.restore(); };
+  const mark = (X, Y, z = 36, t = AI) => { x.save(); x.globalAlpha = .75; font(z); x.fillStyle = INK; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, X, Y); x.restore(); };
   const scene2 = (s, foot) => layer(0, 810, s, 540 - 400 * s, foot - 444 * s);
-  // 能挑的动作镜头。beats 由 script 分配
+  // 能挑的动作镜头。beats 由 script 分配；say 是解说，跟画面上的大字说同一件事
   const PARTS = {
-    eat: { act: 'eat', pet: 'eat', from: 900, k: 2.2, draw: screen(RED, () => ['到饭点了', '它陪你一起吃'], () => '你吃工作餐，它也开饭') },
-    fetch: { act: 'fetch', from: 1200, k: 2.2, draw: screen(BLUSH, () => ['开会开烦了？', '丢个球给它'], () => '看它扑过去，气就消了一半') },
-    boba: { act: 'boba', pet: 'roll', from: 1500, k: 2.2, draw: screen(MINT, () => ['累了就停一停', '喝口奶茶歇一歇'], () => '它在旁边打滚给你看') },
-    walk: { act: 'walk', from: 4200, k: 2.4, draw(f) { park(f); title(['坐久了', '带它出去遛一圈'], f, 122); small('不用离开桌面，也能出门走走', f - 14); } },
-    stroke: { act: 'walk', from: 17500, k: 2.4, draw(f) { park(f); title(['走到一半', '停下来摸摸头'], f, 122); small('它会坐好，等你摸完再走', f - 14); } },
-    sleep: { act: 'sleep', pet: 'sleep', from: 3000, k: 2.2, dark: 1, draw: screen(NIGHT, () => ['离开一分钟', '一起睡着了'], () => '动一下鼠标，马上醒来', { dark: 1 }) },
-    swap: { keys: 1, pet: 'rest', from: 1500, k: 2.4, swap: SWAP, draw: swap },
-    solo: { as: 'pet', act: 'phone', from: 2600, k: 2.4, draw(f, n) { solo(YELLOW)(f, n); title(['你去休息', '让它替你摸鱼'], f); small('打电话、举铁、吃饭，它都会', f - 12); } },
-    lift: { as: 'pet', act: 'lift', from: 1100, k: 2.4, draw(f, n) { solo(BLUE)(f, n); title(['它比你自律', '上班还举铁'], f); small('右键点一下，动作随便挑', f - 12); } },
+    eat: { say: '到饭点了，它陪你一起吃。', act: 'eat', pet: 'eat', from: 900, k: 2.2, draw: screen(RED, () => ['到饭点了', '它陪你一起吃'], () => '你吃工作餐，它也开饭') },
+    fetch: { say: '开会开烦了？丢个球给它。', act: 'fetch', from: 1200, k: 2.2, draw: screen(BLUSH, () => ['开会开烦了？', '丢个球给它'], () => '看它扑过去，气就消了一半') },
+    boba: { say: '累了喝口奶茶，它打滚逗你笑。', act: 'boba', pet: 'roll', from: 1500, k: 2.2, draw: screen(MINT, () => ['累了喝口奶茶', '它打滚逗你笑'], () => '就在你的桌面上，一低头就看见') },
+    walk: { say: '坐久了，带它出去遛一圈。', act: 'walk', from: 4200, k: 2.4, draw(f) { park(f); title(['坐久了', '带它出去遛一圈'], f, 122); small('不用离开桌面，也能出门走走', f - 14); } },
+    stroke: { say: '走到一半，停下来摸摸头。', act: 'walk', from: 17500, k: 2.4, draw(f) { park(f); title(['走到一半', '停下来摸摸头'], f, 122); small('它会坐好，等你摸完再走', f - 14); } },
+    sleep: { say: '你走开一会儿，它就先睡一觉。', act: 'sleep', pet: 'sleep', from: 3000, k: 2.2, dark: 1, draw: screen(NIGHT, () => ['你走开一会儿', '它就先睡一觉'], () => '动一下鼠标，马上醒来', { dark: 1 }) },
+    swap: { say: '干累了？右键点一下，换它来坐班。', keys: 1, pet: 'rest', from: 1500, k: 2.4, swap: SWAP, draw: (f, n) => swap(f, n, true) },
+    solo: { say: '你去休息，让它替你摸鱼。', as: 'pet', act: 'phone', from: 2600, k: 2.4, draw(f, n) { solo(YELLOW)(f, n); title(['你去休息', '让它替你摸鱼'], f); small('打电话、举铁、吃饭，它都会', f - 12); } },
+    lift: { say: '它比你自律，上班还举铁。', as: 'pet', act: 'lift', from: 1100, k: 2.4, draw(f, n) { solo(BLUE)(f, n); title(['它比你自律', '上班还举铁'], f); small('右键点一下，动作随便挑', f - 12); } },
   };
+  const aloud = l => l.join('，').replace('？，', '？').replace(/([^？])$/, '$1。');
   function script(o) {   // 一共 48 拍，24 秒：照片 6 + 变身 6 + 住进电脑 7 + 四个动作 22 + 结尾 7
     const bg = COLORS[o.color], other = COLORS[o.color2], beats = o.acts.includes('swap') ? o.acts.map(a => a === 'swap' ? 7 : 5) : [6, 6, 5, 5];
     return [
-      { beats: 6, still: 1, k: .2, draw(f, n) {
+      { beats: 6, still: 1, k: .2, say: aloud(o.hook), draw(f, n) {
         ground(bg, 1500); const z = mix(1, 1.04, f / n), drop = (d, who, X, Y, w, t) => { const q = f - d; if (q < 0) return; const u = back(q / 10); polaroid(who, X, mix(Y - 260, Y, u), w, mix(t * 3, t, u)); };
-        x.save(); x.translate(540, 1100); x.scale(z, z); x.translate(-540, -1100); drop(-4, 'me', 330, 980, 520, -.07); drop(16, 'pet', 740, 1160, 520, .06); x.restore(); mark(540, 1590); title(o.hook, f + 7, 122); small(o.sub, f - 24, 54, 560);
+        x.save(); x.translate(540, 1100); x.scale(z, z); x.translate(-540, -1100); drop(-4, 'me', 330, 980, 520, -.07); drop(16, 'pet', 740, 1160, 520, .06); x.restore(); mark(540, 1590, 36, o.spoken ? AI2 : AI); title(o.hook, f + 7, 122); small(o.sub, f - 24, 54, 560);
       } },
-      { beats: 6, still: 1, k: .2, draw(f) {
+      { beats: 6, still: 1, k: .2, say: '用两张照片，就能把你们做成桌宠。', draw(f) {
         ground(other, 1500); const a = ease((f - 16) / 16), b = ease((f - 24) / 16); polaroid('me', 330, 1040, 480, mix(-.07, -.03, a), a, '#fff0c9'); polaroid('pet', 750, 1040, 480, mix(.06, .03, b), b, '#fff0c9'); spark(330, 1040, 420, f - 30); spark(750, 1040, 420, f - 38);
-        const late = f >= 24; title(late ? ['画成你们的样子', '做成一对桌宠'] : ['一张你的照片', '一张它的照片'], late ? f - 24 : f + 5, 122); small('发型、眼镜、毛色和花纹，都照着照片画', f - 48);
+        const late = f >= 24; title(late ? ['就能把你们', '做成一对桌宠'] : ['用两张照片', '一张你，一张它'], late ? f - 24 : f + 5, 122); small('发型、眼镜、毛色和花纹，都照着照片画', f - 48);
       } },
-      { beats: 7, keys: 1, pet: 'tilt', from: 600, k: 2.4, draw: f => laptop(f, { lines: o.live, sub: '你敲键盘，桌面上的你也跟着敲' }) },
+      { beats: 7, keys: 1, pet: 'tilt', from: 600, k: 2.4, say: aloud(o.live), lead: .55, draw: f => laptop(f, { lines: o.live, sub: '你敲键盘，桌面上的你也跟着敲' }) },
       ...o.acts.map((a, i) => ({ ...PARTS[a], beats: beats[i] })),
-      { beats: 7, keys: 1, pet: 'rest', from: 1500, k: 2.2, draw(f) { ground(bg, 1380); const b = back(f / 9); x.save(); x.translate(0, (1 - b) * 200); scene2(1.42, 1500); x.restore(); title(o.end, f, 122); small('想要你家那只？评论区告诉我它叫什么', f - 20); } },
+      { beats: 7, keys: 1, pet: 'rest', from: 1500, k: 2.2, say: aloud(o.end), draw(f) { ground(bg, 1380); const b = back(f / 9); x.save(); x.translate(0, (1 - b) * 200); scene2(1.42, 1500); x.restore(); title(o.end, f, 122); small('想要你家那只？评论区告诉我它叫什么', f - 20); } },
     ];
   }
   // 小红书图文：6 张 1080×1440
@@ -218,29 +220,66 @@ const Film = (() => {
 
   /* ---------- 视频 ---------- */
   const oops = code => Object.assign(new Error(code), { code });
-  async function sound(shots) {   // 音乐，加上每次换镜头的“啵”和敲键盘的声音
-    const R = 44100, ac = new OfflineAudioContext(2, R * 24, R), music = ac.createBufferSource(); music.buffer = await ac.decodeAudioData(await (await fetch('lib/music.mp3')).arrayBuffer()); music.connect(ac.destination); music.start();
-    const tone = (t, a, b, len, vol, type = 'sine') => { const s = ac.createOscillator(), g = ac.createGain(); s.type = type; s.frequency.setValueAtTime(a, t); s.frequency.linearRampToValueAtTime(b, t + len); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + len); s.connect(g).connect(ac.destination); s.start(t); s.stop(t + len); };
+  // 解说是一整段，句子之间有停顿：在停顿的地方切成一句一句。停得越久越像句子之间，每句的长短也要和字数差不多
+  function cut(d, R, says) {
+    const S = round(R * .01), n = Math.floor(d.length / S), e = new Float32Array(n); for (let i = 0; i < n; i++) { let q = 0; for (let k = i * S; k < (i + 1) * S; k++) q += d[k] * d[k]; e[i] = Math.sqrt(q / S); }
+    const loud = e.slice().sort()[Math.floor(n * .9)] || 0, on = Array.from(e, v => v > loud * .06), a = on.indexOf(true), z = on.lastIndexOf(true) + 1; if (a < 0 || loud < .001) return null;
+    const gaps = []; for (let i = a, g = -1; i < z; i++) if (!on[i]) { if (g < 0) g = i; } else if (g >= 0) { if (i - g >= 10) gaps.push([g, i]); g = -1; }
+    const N = says.length, w = says.map(s => s.replace(/[，。？！、]/g, '').length + 1), sum = w.reduce((p, q) => p + q), quiet = gaps.map(g => g[1] - g[0]).sort((p, q) => q - p).slice(0, N - 1).reduce((p, q) => p + q, 0), unit = (z - a - quiet) / sum; if (gaps.length < N - 1) return null;
+    const ends = [[a, a], ...gaps, [z, z]], best = ends.map(() => []); best[0][0] = { v: 0 };   // best[j][k]：前 k 句在第 j 个停顿处结束，最合理的切法
+    for (let j = 1; j < ends.length; j++) for (let k = 1; k <= N; k++) for (let i = 0; i < j; i++) {
+      const p = best[i][k - 1]; if (!p || (k === N) !== (j === ends.length - 1)) continue; const off = (ends[j][0] - ends[i][1]) / (w[k - 1] * unit) - 1, v = p.v + min(ends[j][1] - ends[j][0], 120) / 60 - off * off * 4; if (!best[j][k] || v > best[j][k].v) best[j][k] = { v, i };
+    }
+    const list = []; for (let j = ends.length - 1, k = N; k > 0; k--) { const b = best[j][k]; if (!b) return null; list.unshift([max(0, ends[b.i][1] - 3) * S, min(n, ends[j][0] + 8) * S]); j = b.i; } return list;
+  }
+  function tighten(d, R) {   // 一句里面的停顿最多留 0.12 秒
+    const S = round(R * .01), keep = []; let top = 0, still = 0; for (const v of d) top = max(top, abs(v)); for (let i = 0; i < d.length; i += S) { let m = 0; for (let k = i; k < min(d.length, i + S); k++) m = max(m, abs(d[k])); still = m < top * .03 ? still + 1 : 0; if (still <= 12) keep.push(i); }
+    const o = new Float32Array(keep.length * S); keep.forEach((i, n) => o.set(d.subarray(i, i + S), n * S)); return o;
+  }
+  function hurry(d, R, k) {   // 念快一点，音高不变：切成小段再接起来，每段挑和前一段最合拍的位置
+    if (k < 1.01) return d; const L = round(R * .03) & ~1, H = L / 2, F = round(R * .008), o = new Float32Array(Math.ceil(d.length / k) + L), add = (from, to) => { for (let i = 0; i < L && to + i < o.length; i++) o[to + i] += (d[from + i] || 0) * (to || i >= H ? .5 - .5 * cos(2 * PI * i / L) : 1); }; add(0, 0);
+    for (let to = H, last = 0; to + L < o.length; to += H) { const want = round(to * k); let b = want, top = -Infinity; for (let q = max(0, want - F); q <= want + F; q += 2) { let c = 0; for (let i = 0; i < H; i += 4) c += (d[last + H + i] || 0) * (d[q + i] || 0); if (c > top) { top = c; b = q; } } add(b, to); last = b; }
+    return o.subarray(0, Math.floor(d.length / k));
+  }
+  async function narrate(blob, shots) {   // 每一句放到自己的镜头上；念得慢就整体快一点，再不够就稍微拖到下一个镜头
+    const R = 44100, d = (await new OfflineAudioContext(1, R, R).decodeAudioData(await blob.arrayBuffer())).getChannelData(0), parts = cut(d, R, shots.map(s => s.say)); if (!parts) throw oops('voice');
+    const starts = [], total = shots.reduce((t, s) => { starts.push(t + (s.lead || .12)); return t + s.beats / 2; }, 0); let bits = parts.map(([a, z]) => d.subarray(a, z)), long = bits.map(b => b.length / R);
+    const plan = k => { let end = 0, late = 0; const at = long.map((l, i) => { const t = max(starts[i], end + .04); late = max(late, t - starts[i]); end = t + l / k; return t; }); return { k, at, end, ok: late < .4 && end < total - .15 }; };
+    let p = plan(1); if (!p.ok) { bits = bits.map(b => tighten(b, R)); long = bits.map(b => b.length / R); } for (let k = 1; k < 1.6; k += .03) { p = plan(k); if (p.ok) break; } if (p.end > total + .1) throw oops('voice');
+    let q = 0, m = 1, top = .01; for (const b of bits) for (let i = 0; i < b.length; i++) { const v = abs(b[i]); if (v > .01) { q += v * v; m++; } if (v > top) top = v; }
+    return { k: p.k, gain: min(.17 / Math.sqrt(q / m), 1.6 / top), lines: bits.map((b, i) => ({ at: p.at[i], long: long[i] / p.k, d: hurry(b, R, p.k) })) };
+  }
+  async function sound(shots, told) {   // 音乐，加上每次换镜头的“啵”和敲键盘的声音。told：解说，说话时音乐变轻
+    const R = 44100, ac = new OfflineAudioContext(2, R * 24, R), music = ac.createBufferSource(); music.buffer = await ac.decodeAudioData(await (await fetch('lib/music.mp3')).arrayBuffer()); const main = ac.createGain(); main.gain.value = told ? .84 : 1; main.connect(ac.destination); const bed = ac.createGain(), soft = told ? .45 : 1; music.connect(bed).connect(main); music.start();
+    if (told) {
+      const v = ac.createGain(), c = ac.createDynamicsCompressor(); v.gain.value = told.gain; c.threshold.value = -14; c.ratio.value = 4; c.attack.value = .004; c.release.value = .12; v.connect(c).connect(main); bed.gain.setValueAtTime(1, 0);
+      told.lines.forEach(({ at, long, d }, i) => {
+        const b = ac.createBuffer(1, d.length, R), s = ac.createBufferSource(), last = told.lines[i - 1], next = told.lines[i + 1], end = at + long; b.copyToChannel(d, 0); s.buffer = b; s.connect(v); s.start(at);
+        if (!last || at - last.at - last.long > .7) { bed.gain.setValueAtTime(1, max(0, at - .15)); bed.gain.linearRampToValueAtTime(.24, at); } if (!next || next.at - end > .7) { bed.gain.setValueAtTime(.24, end); bed.gain.linearRampToValueAtTime(1, end + .4); }
+      });
+    }
+    const tone = (t, a, b, len, vol, type = 'sine') => { const s = ac.createOscillator(), g = ac.createGain(); s.type = type; s.frequency.setValueAtTime(a, t); s.frequency.linearRampToValueAtTime(b, t + len); g.gain.setValueAtTime(vol * soft, t); g.gain.exponentialRampToValueAtTime(.001, t + len); s.connect(g).connect(main); s.start(t); s.stop(t + len); };
     let at = 0; shots.forEach((s, i) => { if (i) tone(at, 420, 1050, .11, .13); if (s.keys && i < 2) for (let k = 0; k * .1333 < s.beats / 2 - .2; k++) if (k % 9 !== 7) tone(at + k * .1333 + .03, 1500 + k * 137 % 500, 300, .035, i ? .05 : .08, 'triangle'); at += s.beats / 2; }); return ac.startRendering();
   }
-  async function video(c, mode, report = () => {}, stop = () => false, own) {   // own：宣传视频的文案
+  async function video(c, mode, report = () => {}, stop = () => false, own) {   // own：宣传视频的文案；own.voice 是解说；own.reel 留着画好的画面，换声音不用重画
     if (!window.VideoEncoder) throw oops('browser'); await Promise.all([loadFont(), window.Mp4Muxer || new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'lib/mp4-muxer.js'; s.onload = ok; s.onerror = no; document.head.append(s); })]);
     setup({ ...c, mode }); const shots = own ? script(own) : SHOTS[mode], total = shots.reduce((n, s) => n + s.beats * BEAT, 0), o = canvas(1080, 1920); x = o.getContext('2d', { alpha: false }); const ctx = x, first = async (Kind, list) => { for (const q of list) try { if ((await Kind.isConfigSupported(q)).supported) return q; } catch { /* 试下一个 */ } };
     const V = await first(VideoEncoder, ['avc1.640028', 'avc1.4d0028', 'avc1.42002a', 'vp09.00.41.08'].map(codec => ({ codec, width: 1080, height: 1920, bitrate: 9e6, framerate: FPS }))); if (!V) throw oops('browser');
     const A = window.AudioEncoder && await first(AudioEncoder, ['mp4a.40.2', 'opus'].map(codec => ({ codec, sampleRate: codec === 'opus' ? 48000 : 44100, numberOfChannels: 2, bitrate: 160000 })));
+    const told = own?.voice ? await narrate(own.voice, shots) : null, kept = own?.reel?.spoken === !!own?.spoken ? own?.reel : null, frames = kept ? kept.frames : [];
     let failed = null; const fail = e => { failed ||= e; }, mux = new Mp4Muxer.Muxer({ target: new Mp4Muxer.ArrayBufferTarget(), fastStart: 'in-memory', video: { codec: V.codec.startsWith('avc') ? 'avc' : 'vp9', width: 1080, height: 1920, frameRate: FPS }, ...(A ? { audio: { codec: A.codec === 'opus' ? 'opus' : 'aac', sampleRate: A.sampleRate, numberOfChannels: 2 } } : {}) });
-    const ve = new VideoEncoder({ output: (k, m) => mux.addVideoChunk(k, m), error: fail }); ve.configure(V);
+    const ve = new VideoEncoder({ output: (k, m) => { if (own) frames.push([k, m]); mux.addVideoChunk(k, m); }, error: fail }); ve.configure(V);
     try {
-      let n = 0; for (const s of shots) {
+      let n = 0; if (kept) for (const [k, m] of frames) mux.addVideoChunk(k, m); else for (const s of shots) {
         const len = s.beats * BEAT; begin(s, s.as || mode); size(s.k);
         for (let f = 0; f < len; f++, n++) {
           if (failed) throw failed; if (stop()) throw oops('stopped'); if (f === s.swap) E.setMode('pet'); tick(1000 / FPS, s.keys); x = ctx; W = 1080; H = 1920; x.globalAlpha = 1; x.imageSmoothingQuality = 'high'; s.draw(f, len);
           const v = new VideoFrame(o, { timestamp: round(n * 1e6 / FPS), duration: round(1e6 / FPS) }); ve.encode(v, { keyFrame: n % 60 === 0 }); v.close(); if (ve.encodeQueueSize > 6) while (ve.encodeQueueSize > 2 && !failed) await new Promise(r => setTimeout(r, 4)); if (n % 4 === 0) { report(n / total); await rest(); }
         }
       }
-      await ve.flush();
+      await ve.flush(); if (failed) throw failed; if (own && !kept) own.reel = { frames, spoken: !!own.spoken };
       if (A) {
-        let b = await sound(shots); if (b.sampleRate !== A.sampleRate) { const ac = new OfflineAudioContext(2, A.sampleRate * 24, A.sampleRate), s = ac.createBufferSource(); s.buffer = b; s.connect(ac.destination); s.start(); b = await ac.startRendering(); }
+        let b = await sound(shots, told); if (b.sampleRate !== A.sampleRate) { const ac = new OfflineAudioContext(2, A.sampleRate * 24, A.sampleRate), s = ac.createBufferSource(); s.buffer = b; s.connect(ac.destination); s.start(); b = await ac.startRendering(); }
         const ae = new AudioEncoder({ output: (k, m) => mux.addAudioChunk(k, m), error: fail }); ae.configure(A); const N = 4410; for (let i = 0; i < b.length; i += N) { const len = min(N, b.length - i), d = new Float32Array(len * 2); for (let k = 0; k < 2; k++) d.set(b.getChannelData(k).subarray(i, i + len), k * len); const a = new AudioData({ format: 'f32-planar', sampleRate: A.sampleRate, numberOfFrames: len, numberOfChannels: 2, timestamp: round(i / A.sampleRate * 1e6), data: d }); ae.encode(a); a.close(); } await ae.flush(); ae.close();
       }
       if (failed) throw failed; mux.finalize(); report(1); return new Blob([mux.target.buffer], { type: 'video/mp4' });
@@ -248,5 +287,5 @@ const Film = (() => {
   }
   // 检查用：只画指定的几帧
   async function still(c, mode, i, frames, own) { await loadFont(); setup({ ...c, mode }); const o = canvas(1080, 1920), s = (own ? script(own) : SHOTS[mode])[i], pics = []; begin(s, s.as || mode); size(s.k); for (let f = 0; f < s.beats * BEAT; f++) { if (f === s.swap) E.setMode('pet'); tick(1000 / FPS, s.keys); if (!frames.includes(f)) continue; x = o.getContext('2d'); W = 1080; H = 1920; x.globalAlpha = 1; s.draw(f, s.beats * BEAT); const p = canvas(270, 480); p.getContext('2d').drawImage(o, 0, 0, 270, 480); pics.push(p); } return pics; }
-  return { poster, posters, manual, video, PARTS: Object.keys(PARTS), still, count: mode => SHOTS[mode].length };
+  return { poster, posters, manual, video, lines: o => script(o).map(s => s.say), narrate: (blob, o) => narrate(blob, script(o)), sound: async (blob, o) => { const s = script(o); return sound(s, blob && await narrate(blob, s)); }, PARTS: Object.keys(PARTS), still, count: mode => SHOTS[mode].length };
 })();

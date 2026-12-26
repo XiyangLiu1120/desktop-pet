@@ -81,6 +81,14 @@ async function ask(kind, refs, live, who) {   // who：宣传用的照片只按�
   const p = ((await r.json()).candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.inlineData || p.inline_data).filter(Boolean).at(-1); if (!p) throw oops('refused');
   return (await fetch(`data:${p.mimeType || p.mime_type};base64,${p.data}`)).blob();
 }
+async function speak(lines, voice) {   // 解说：返回一段 wav
+  let r; try { r = await fetch(`${CONFIG.api}/say?voice=${voice}`, { method: 'POST', headers: { 'content-type': 'text/plain', 'x-invite': encodeURIComponent(invite) }, body: lines.join('\n'), signal: AbortSignal.timeout(90000) }); } catch { throw oops('net'); }
+  if (!r.ok) throw oops((await r.json().catch(() => ({}))).code || 'gemini');
+  const p = ((await r.json()).candidates?.[0]?.content?.parts || []).map(p => p.inlineData || p.inline_data).filter(Boolean)[0]; if (!p) throw oops('refused');
+  const raw = await (await fetch(`data:application/octet-stream;base64,${p.data}`)).blob(); if (await raw.slice(0, 4).text() === 'RIFF') return raw;
+  const h = new DataView(new ArrayBuffer(44)), rate = +(/rate=(\d+)/.exec(p.mimeType || p.mime_type || '')?.[1] || 24000), put = (at, s) => [...s].forEach((c, i) => h.setUint8(at + i, c.charCodeAt()));   // 没带文件头的，补一个
+  put(0, 'RIFF'); h.setUint32(4, 36 + raw.size, true); put(8, 'WAVEfmt '); h.setUint32(16, 16, true); h.setUint16(20, 1, true); h.setUint16(22, 1, true); h.setUint32(24, rate, true); h.setUint32(28, rate * 2, true); h.setUint16(32, 2, true); h.setUint16(34, 16, true); put(36, 'data'); h.setUint32(40, raw.size, true); return new Blob([h.buffer, raw]);
+}
 async function draw(kind, refs, live, who) {   // 画坏了自动重画，每张最多画 3 次；网络忙时等一等再试
   let err; for (let tries = 0, busy = 0; tries < 3 && live();) {
     try { const blob = await ask(kind, refs, live, who); tries++; if (who) return { blob, c: await decode(blob) }; const got = Sheets.classify(await decode(blob)); if (got.kind !== kind || kind === 'walk' && tries < 3 && Sheets.reversed(got)) throw oops('unknown'); return { blob, got }; }
@@ -228,7 +236,7 @@ if (mac) $('pasteKey').textContent = '⌘V';
 // 宣传（promo.js）用同一套画图、存储和画面引擎
 const kit = {
   $, el, store, decode, give, copyText, flash, KINDS, WHY, doing, oops, series: (...a) => { halted = note = ''; return series(...a); }, photo: (kind, who, live) => draw(kind, [], live, who),
-  queue: f => { const job = film.then(f); film = job.catch(() => {}); return job; }, end: () => { if (way === 'gem' && !halted) window.postMessage({ from: 'pet-studio', type: 'end' }, location.origin); }, get auto() { return auto; }, get way() { return way; }, fresh: () => { halted = ''; },
+  queue: f => { const job = film.then(f); film = job.catch(() => {}); return job; }, end: () => { if (way === 'gem' && !halted) window.postMessage({ from: 'pet-studio', type: 'end' }, location.origin); }, get auto() { return auto; }, speak, get canSpeak() { return api; }, get way() { return way; }, fresh: () => { halted = ''; },
   code: v => { invite = v; try { localStorage.setItem('pet-invite', v); } catch { /* 这次能用就行 */ } },
 };
 window.studio = { kit, receive, bundle, pack, one, two, get character() { return character; } };
