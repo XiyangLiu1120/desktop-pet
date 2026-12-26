@@ -48,23 +48,22 @@ const Film = (() => {
   function laptop(f, own) {   // 从桌宠的特写拉远，看到它就在电脑桌面上，还能拖到别处
     ground(PINK, 1500); const one = C.mode === 'pet', q = ease((f - 14) / 24), z = mix(1.95, 1, q), y = 230; x.save(); x.translate(540, 1280); x.scale(z, z); x.translate(mix(one ? -667 : -690, -540, q), mix(-1190, -1280, q));
     box(60, 560 + y, 960, 690, [38, 38, 0, 0], INK); x.save(); x.beginPath(); x.rect(86, 586 + y, 908, 650); x.clip(); desk(86, 586 + y, 908, 650, f, 0, .86);
-    const s = .92, d = ease((f - 72) / 28), up = sin(PI * clamp((f - 68) / 36)) * 26, X = one ? mix(294, -92, d) : mix(262, 20, d); layer(0, 810, s, X, 1172 + y - 446 * s - up);
-    if (f > 46) { const a = ease((f - 46) / 20), hx = X + (one ? 470 : 668) * s, hy = 1172 + y - (one ? 60 : 95) * s - up; arrow(mix(960, hx, a), mix(1230 + y, hy, a), .95); } x.restore();
+    const s = .92, d = own ? 0 : ease((f - 72) / 28), up = own ? 0 : sin(PI * clamp((f - 68) / 36)) * 26, X = one ? mix(294, -92, d) : mix(262, 20, d); layer(0, 810, s, X, 1172 + y - 446 * s - up);
+    if (f > 46 && !own) { const a = ease((f - 46) / 20), hx = X + (one ? 470 : 668) * s, hy = 1172 + y - (one ? 60 : 95) * s - up; arrow(mix(960, hx, a), mix(1230 + y, hy, a), .95); } x.restore();
     box(4, 1236 + y, 1072, 62, [8, 8, 40, 40], '#fff6ee', 6); box(450, 1240 + y, 180, 20, [0, 0, 14, 14], INK); x.restore();
-    if (own?.lines) { if (f >= 24) { title(own.lines, f - 24); small(f < 76 ? own.sub : '想放哪儿，就拖到哪儿', f < 76 ? f - 46 : f - 76); } return; }
+    if (own?.lines) { if (f >= 24) { title(own.lines, f - 24); small(own.sub, f - 40); } return; }
     if (f >= 34) { title(['它是电脑桌宠', '就住在桌面上'], f - 34); small(f < 76 ? one ? '我敲键盘，它也跟着敲' : '我写文档，它在旁边陪着' : '想放哪儿，就拖到哪儿', f < 76 ? f - 46 : f - 76); }
   }
   const pill = (X, Y, w, h, t, on) => { if (on) box(X, Y, w, h, 12, '#a8301b'); x.fillStyle = on ? '#fff' : INK; font(30); x.textBaseline = 'middle'; x.fillText(t, X + 18, Y + h / 2 + 1); };
   const SWAP = 52;   // 两人版：右键一点，主人下班、宠物上班
-  function swap(f, n, own) {   // own：宣传视频里的说法
- 
+  function swap(f) {
     const done = f >= SWAP, pop = done ? mix(.82, 1, back((f - SWAP) / 9)) : 1, s = 1.15, foot = 1424;
     monitor(MINT, f, 0, () => {
       x.save(); x.translate(540, foot); x.scale(pop, pop); x.translate(-540, -foot); layer(0, 810, s, 540 - 405 * s, foot - 444 * s); x.restore();
       if (f > 16 && !done) { const X = 560, Y = 900, rows = ['一起玩', `${name()}的动作`, '换宠物上班']; font(30); const w = max(...rows.map(t => x.measureText(t).width)) + 60; box(X, Y, w, rows.length * 58 + 20, 18, '#fff6ee', 5); rows.forEach((t, i) => pill(X + 10, Y + 10 + i * 58, w - 20, 58, t, i === 2 && f > 34)); }
       if (!done) { const a = ease((f - 4) / 11), b = ease((f - 24) / 11); arrow(mix(mix(900, 552, a), 660, b), mix(mix(1380, 892, a), 1052, b), .9); }
     });
-    if (done) { title(own ? ['换它来坐班', '替你敲键盘'] : ['换它来坐班', '我去休息'], f - SWAP); small('想换回来，再点一下就好', f - SWAP - 12); } else { title(own ? ['干累了？', '右键点一下'] : ['今天不想上班？', '右键点一下'], f + 4); small('谁来上班，随时能换', f - 10); }
+    if (done) { title(['换它来坐班', '我去休息'], f - SWAP); small('想换回来，再点一下就好', f - SWAP - 12); } else { title(['今天不想上班？', '右键点一下'], f + 4); small('谁来上班，随时能换', f - 10); }
   }
   const animal = () => C.kind === 'dog' || C.kind === 'cat';
   // beats：几拍；act、pet：人和宠物的动作；from：从动作的第几毫秒开始；keys：在敲键盘；k：桌宠画多大
@@ -175,29 +174,31 @@ const Film = (() => {
   const PARTS = {
     eat: { say: '到饭点了，它陪你一起吃。', act: 'eat', pet: 'eat', from: 900, k: 2.2, draw: screen(RED, () => ['到饭点了', '它陪你一起吃'], () => '你吃工作餐，它也开饭') },
     fetch: { say: '开会开烦了？丢个球给它。', act: 'fetch', from: 1200, k: 2.2, draw: screen(BLUSH, () => ['开会开烦了？', '丢个球给它'], () => '看它扑过去，气就消了一半') },
-    boba: { say: '累了喝口奶茶，它打滚逗你笑。', act: 'boba', pet: 'roll', from: 1500, k: 2.2, draw: screen(MINT, () => ['累了喝口奶茶', '它打滚逗你笑'], () => '就在你的桌面上，一低头就看见') },
+    roll: { say: '累了喝口奶茶，它打滚逗你笑。', act: 'boba', pet: 'roll', from: 1500, k: 2.2, draw: screen(MINT, () => ['累了喝口奶茶', '它打滚逗你笑'], () => '就在你的桌面上，一低头就看见') },
     walk: { say: '坐久了，带它出去遛一圈。', act: 'walk', from: 4200, k: 2.4, draw(f) { park(f); title(['坐久了', '带它出去遛一圈'], f, 122); small('不用离开桌面，也能出门走走', f - 14); } },
     stroke: { say: '走到一半，停下来摸摸头。', act: 'walk', from: 17500, k: 2.4, draw(f) { park(f); title(['走到一半', '停下来摸摸头'], f, 122); small('它会坐好，等你摸完再走', f - 14); } },
     sleep: { say: '你走开一会儿，它就先睡一觉。', act: 'sleep', pet: 'sleep', from: 3000, k: 2.2, dark: 1, draw: screen(NIGHT, () => ['你走开一会儿', '它就先睡一觉'], () => '动一下鼠标，马上醒来', { dark: 1 }) },
-    swap: { say: '干累了？右键点一下，换它来坐班。', keys: 1, pet: 'rest', from: 1500, k: 2.4, swap: SWAP, draw: (f, n) => swap(f, n, true) },
-    solo: { say: '你去休息，让它替你摸鱼。', as: 'pet', act: 'phone', from: 2600, k: 2.4, draw(f, n) { solo(YELLOW)(f, n); title(['你去休息', '让它替你摸鱼'], f); small('打电话、举铁、吃饭，它都会', f - 12); } },
-    lift: { say: '它比你自律，上班还举铁。', as: 'pet', act: 'lift', from: 1100, k: 2.4, draw(f, n) { solo(BLUE)(f, n); title(['它比你自律', '上班还举铁'], f); small('右键点一下，动作随便挑', f - 12); } },
+    // 宠物自己上班。type 总是第一个，换它坐到电脑前；o.turn 是这个主题的说法
+    ...Object.fromEntries([
+      ['type', 0, 300, YELLOW, ['你去歇会儿', '换它来上班'], '右键点一下，谁来上班随时换'], ['boba', 'boba', 1900, MINT, ['先来口奶茶', '干活才有劲'], '杯子一端，谁也不理'], ['call', 'call', 1300, PINK, ['电话一响', '它比你还忙'], '嗯嗯，好的，马上改'],
+      ['lift', 'lift', 1100, BLUE, ['它比你自律', '上班还举铁'], '左一下，右一下'], ['phone', 'phone', 2600, BLUSH, ['老板一走', '它就摸鱼'], '还会抬头看看有没有人来'], ['lunch', 'eat', 1500, RED, ['一到饭点', '它准时开饭'], '先吃饱，再干活'], ['stretch', 'stretch', 300, SKY, ['坐久了', '伸个大懒腰'], '伸完接着干'],
+    ].map(([id, act, from, bg, lines, sub]) => [id, { alone: 1, as: 'pet', lines, ...(act ? { act } : { keys: 1 }), from, k: 2.4, draw(f, n, own) { if (act) solo(bg)(f, n); else monitor(bg, f, 0, () => layer(0, 810, 1.15, 540 - 400 * 1.15, 1424 - 444 * 1.15)); title(own, f, 122); small(sub, f - 12); } }])),
   };
   const aloud = l => l.join('，').replace('？，', '？').replace(/([^？])$/, '$1。');
-  function script(o) {   // 一共 48 拍，24 秒：照片 6 + 变身 6 + 住进电脑 7 + 四个动作 22 + 结尾 7
-    const bg = COLORS[o.color], other = COLORS[o.color2], beats = o.acts.includes('swap') ? o.acts.map(a => a === 'swap' ? 7 : 5) : [6, 6, 5, 5];
+  function script(o) {   // 一共 48 拍，24 秒：照片 6 + 变身 6 + 两个人一起 6 + 5 + 宠物自己上班 4 × 5 + 结尾 5
+    const bg = COLORS[o.color], other = COLORS[o.color2];
     return [
       { beats: 6, still: 1, k: .2, say: aloud(o.hook), draw(f, n) {
         ground(bg, 1500); const z = mix(1, 1.04, f / n), drop = (d, who, X, Y, w, t) => { const q = f - d; if (q < 0) return; const u = back(q / 10); polaroid(who, X, mix(Y - 260, Y, u), w, mix(t * 3, t, u)); };
         x.save(); x.translate(540, 1100); x.scale(z, z); x.translate(-540, -1100); drop(-4, 'me', 330, 980, 520, -.07); drop(16, 'pet', 740, 1160, 520, .06); x.restore(); mark(540, 1590, 36, o.spoken ? AI2 : AI); title(o.hook, f + 7, 122); small(o.sub, f - 24, 54, 560);
       } },
-      { beats: 6, still: 1, k: .2, say: '用两张照片，就能把你们做成桌宠。', draw(f) {
+      { beats: 6, still: 1, k: .2, say: '用两张照片，把你们做成桌宠。', draw(f) {
         ground(other, 1500); const a = ease((f - 16) / 16), b = ease((f - 24) / 16); polaroid('me', 330, 1040, 480, mix(-.07, -.03, a), a, '#fff0c9'); polaroid('pet', 750, 1040, 480, mix(.06, .03, b), b, '#fff0c9'); spark(330, 1040, 420, f - 30); spark(750, 1040, 420, f - 38);
-        const late = f >= 24; title(late ? ['就能把你们', '做成一对桌宠'] : ['用两张照片', '一张你，一张它'], late ? f - 24 : f + 5, 122); small('发型、眼镜、毛色和花纹，都照着照片画', f - 48);
+        const late = f >= 24; title(late ? ['把你们', '做成一对桌宠'] : ['用两张照片', '一张你，一张它'], late ? f - 24 : f + 5, 122); small('发型、眼镜、毛色和花纹，都照着照片画', f - 48);
       } },
-      { beats: 7, keys: 1, pet: 'tilt', from: 600, k: 2.4, say: aloud(o.live), lead: .55, draw: f => laptop(f, { lines: o.live, sub: '你敲键盘，桌面上的你也跟着敲' }) },
-      ...o.acts.map((a, i) => ({ ...PARTS[a], beats: beats[i] })),
-      { beats: 7, keys: 1, pet: 'rest', from: 1500, k: 2.2, say: aloud(o.end), draw(f) { ground(bg, 1380); const b = back(f / 9); x.save(); x.translate(0, (1 - b) * 200); scene2(1.42, 1500); x.restore(); title(o.end, f, 122); small('想要你家那只？评论区告诉我它叫什么', f - 20); } },
+      { beats: 6, keys: 1, pet: 'tilt', from: 600, k: 2.4, say: aloud(o.live), lead: .55, draw: f => laptop(f, { lines: o.live, sub: '你敲键盘，桌面上的你也跟着敲' }) },
+      ...o.acts.map(a => { const p = PARTS[a], lines = a === 'type' && o.turn || p.lines; return { ...p, beats: 5, ...(lines ? { say: aloud(lines), draw: (f, n) => p.draw(f, n, lines) } : {}) }; }),
+      { beats: 5, keys: 1, pet: 'rest', from: 1500, k: 2.2, say: aloud(o.end), draw(f) { ground(bg, 1380); const b = back(f / 9); x.save(); x.translate(0, (1 - b) * 200); scene2(1.42, 1500); x.restore(); title(o.end, f, 122); small('想要你家那只？评论区告诉我它叫什么', f - 8); } },
     ];
   }
   // 小红书图文：6 张 1080×1440
