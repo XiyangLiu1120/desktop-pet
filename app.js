@@ -190,7 +190,7 @@ const installers = {};
 async function installer(system, report) {   // 装过一次就记着，不再重新下载
   if (installers[system]) return installers[system]; const r = await fetch(CONFIG.pack + system); if (!r.ok) throw new Error('pack ' + r.status);
   const total = +r.headers.get('content-length') || 0, parts = [], reader = r.body.getReader(); let n = 0; for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); n += value.length; report(total ? n / total : 0); }
-  if (n < 2e7 || total && n !== total) throw new Error('short'); return installers[system] = new Blob(parts);
+  if (n < 1e6 || total && n !== total) throw new Error('short'); return installers[system] = new Blob(parts);
 }
 async function pack(mode, system, report) {
   const book = film.then(() => Film.manual(character, mode)); film = book.catch(() => {}); const paper = await book.catch(e => { console.warn(e); return null; });
