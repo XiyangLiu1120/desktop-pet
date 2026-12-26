@@ -152,18 +152,21 @@ fn chosen(app: &AppHandle, id: &str) {
 // Mac 上要有“辅助功能”权限（不需要“输入监控”）：允许之后自动接上，不用重开；权限被收回就马上停，免得卡住系统的键鼠
 fn listen(app: &AppHandle, ok: bool) {
     if ok == LISTENING.load(Relaxed) { return; }
-    if ok { if !input::start() { if system::trusted(false) || FAILS.fetch_add(1, Relaxed) < 1 { return; } system::reopen(None); app.exit(0); return; } }   // 权限给了却接不上，自己重开一次
+    // 刚允许的权限，对已经开着的软件不一定生效（接上了也收不到键）：等一下还没生效，就自己重开一次
+    if ok && !system::trusted(false) { if FAILS.fetch_add(1, Relaxed) > 0 { system::reopen(None, &["--allowed"]); app.exit(0); } return; }
+    if ok { if !input::start() { return; } }
     else { input::stop(); emit(app, "pet", "release", &[]); }
     LISTENING.store(ok, Relaxed);
-    if ok { if let Some(w) = app.get_webview_window("allow") { emit(app, "allow", "allowed", &[]); thread::spawn(move || { thread::sleep(Duration::from_millis(2500)); let _ = w.close(); }); } }
+    if ok { thanks(app, 0); }
 }
+fn thanks(app: &AppHandle, wait: u64) { if let Some(w) = app.get_webview_window("allow") { let a = app.clone(); thread::spawn(move || { thread::sleep(Duration::from_millis(wait)); emit(&a, "allow", "allowed", &[]); thread::sleep(Duration::from_millis(2500)); let _ = w.close(); }); } }   // “好了，敲键盘试试”
 #[tauri::command]
 fn outside() -> bool { system::outside() }   // 在“下载”或安装盘里直接打开时，系统记不住权限
 #[tauri::command(async)]
-fn again(app: AppHandle) { system::reopen(None); app.exit(0) }
+fn again(app: AppHandle) { system::reopen(None, &[]); app.exit(0) }
 #[tauri::command(async)]
 fn allow(app: AppHandle) -> bool {
-    if system::outside() { return match system::move_in() { Some(p) => { system::reopen(Some(p)); app.exit(0); true } None => false }; }
+    if system::outside() { return match system::move_in() { Some(p) => { system::reopen(Some(p), &[]); app.exit(0); true } None => false }; }
     if system::trusted_now() { return true; }
     // 换过版本后，设置里的旧开关看着是开的，其实对新版本无效。先清掉桌宠自己的旧记录，再重新申请
     system::ask_again(&app.config().identifier);
@@ -189,6 +192,7 @@ fn main() {
             if let Some(t) = first { files::write("character.deskpet", t); files::remove("mode"); }
             if files::load(&files::home().join("character.deskpet")).is_some_and(|t| files::check(&t).is_some()) { pet_window(&app)?; } else { welcome(&app); }
             listen(&app, system::trusted(false)); if !LISTENING.load(Relaxed) && app.get_webview_window("pet").is_some() { permit(&app); }
+            if LISTENING.load(Relaxed) && std::env::args().any(|a| a == "--allowed") { permit(&app); thanks(&app, 1200); }
             let a = app.clone(); thread::spawn(move || for n in 0u64.. {
                 let dragging = a.state::<App>().drag.lock().unwrap().is_some(); thread::sleep(Duration::from_millis(if dragging { 16 } else { 40 }));
                 if READY.load(Relaxed) { main_thread(&a, follow); }

@@ -31,7 +31,7 @@ mod other {
     pub fn trusted_now() -> bool { true }
     pub fn outside() -> bool { false }
     pub fn move_in() -> Option<PathBuf> { None }
-    pub fn reopen(_: Option<PathBuf>) {}
+    pub fn reopen(_: Option<PathBuf>, _: &[&str]) {}
     pub fn ask_again(_: &str) {}
 }
 #[cfg(not(target_os = "macos"))]
@@ -80,8 +80,9 @@ mod mac {
         if to.exists() && std::fs::remove_dir_all(&to).is_err() || std::fs::rename(&next, &to).is_err() { let _ = std::fs::remove_dir_all(&next); return None; }
         run("/usr/bin/xattr", &["-dr".as_ref(), "com.apple.quarantine".as_ref(), to.as_os_str()]); Some(to)   // 用户已经同意打开过这一份，不用再问一遍
     }
-    pub fn reopen(app: Option<PathBuf>) {   // 等这一份退出了再开
-        if let Some(b) = app.or_else(bundle) { let _ = Command::new("/bin/sh").args(["-c", "sleep 1; /usr/bin/open -n \"$0\""]).arg(b).spawn(); }
+    pub fn reopen(app: Option<PathBuf>, args: &[&str]) {   // 等这一份退出了再开
+        let test = std::env::var("PET_TEST").ok().filter(|_| !args.is_empty()).map(|t| format!("PET_TEST={t}")).unwrap_or("PET=1".into());
+        if let Some(b) = app.or_else(bundle) { let _ = Command::new("/bin/sh").args(["-c", "sleep 1; a=$0; t=$1; shift; /usr/bin/open -n --env \"$t\" --env PET_WAIT=24000 \"$a\" --args \"$@\""]).arg(b).arg(test).args(args).spawn(); }
     }
     pub fn ask_again(id: &str) {
         run("/usr/bin/tccutil", &["reset".as_ref(), "Accessibility".as_ref(), id.as_ref()]); trusted(true);
