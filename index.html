@@ -10,6 +10,22 @@
 <body>
 <main>
   <h1>桌宠制作台</h1>
+  <nav class="tabs"><button type="button" id="tabMake" aria-pressed="true">做桌宠</button><button type="button" id="tabPromo" aria-pressed="false">做宣传</button></nav>
+
+  <div id="promo" hidden>
+    <section class="step">
+      <h2>做一期小红书</h2>
+      <p>点一下，会先画两张新照片（虚构的人和宠物），再做成桌宠，最后出一条视频、6 张海报和配文。</p>
+      <button class="main big" id="promoNew" type="button">画一对新的，做一期</button>
+      <p class="hint cost" id="promoCost"></p>
+      <div id="castBox" hidden><h3>用画过的，不花钱</h3><div class="casts" id="casts"></div></div>
+      <form class="key" id="promoKey" hidden><label class="field">暗号<input type="password" id="promoInvite" autocomplete="off"></label><button class="main">记住</button></form>
+      <p class="say" id="promoSay" role="status"></p>
+      <div class="slots seven" id="promoSlots" hidden></div>
+    </section>
+    <section class="step" id="promoOut" hidden></section>
+  </div>
+  <div id="make">
 
   <section class="step" id="step1">
     <h2><i>1</i>放两张照片</h2>
@@ -68,6 +84,7 @@
     <p class="hint">在画面上点右键，可以挑动作看。</p>
     <div class="row last" id="last" hidden><button id="originals" type="button">存一份原图</button><button id="fresh" type="button">开始做下一对</button></div>
   </section>
+  </div>
   <p class="hint" id="privacy">照片和图片只存在这个浏览器里，不会上传到这个网站。</p>
 </main>
 <div class="menu" id="menu1" role="menu" aria-label="桌宠菜单" hidden></div>
@@ -81,5 +98,6 @@
 <script src="film.js"></script>
 <script src="zip.js"></script>
 <script src="app.js"></script>
+<script src="promo.js"></script>
 </body>
 </html>

@@ -45,12 +45,13 @@ const Film = (() => {
   const solo = bg => (f, n) => { ground(bg, 1380); const z = mix(1, 1.05, f / n) * mix(.9, 1, f < 7 ? back(f / 7) : 1); x.save(); x.translate(540, 1500); x.scale(z, z); x.translate(-540, -1500); layer(212, 598, 2.35, 540 - 193 * 2.35, 1500 - 444 * 2.35); x.restore(); };
   const screen = (bg, lines, sub, o = {}) => f => { monitor(bg, f, o.dark, () => layer(0, 810, 1.15, 540 - 405 * 1.15, 1424 - (o.y || 444) * 1.15)); title(lines(), f, o.z); small(sub(), f - 12); };
   const park = (f, dx = 0) => { ground(SKY, 1600); const s = C.mode === 'pet' ? 2.3 : 1.8; layer(0, 810, s, 540 - (C.mode === 'pet' ? 400 : 410) * s + dx, 1600 - 447 * s); x.fillStyle = SKY[1]; x.fillRect(0, 1599, W, 330); };
-  function laptop(f) {   // 从桌宠的特写拉远，看到它就在电脑桌面上，还能拖到别处
+  function laptop(f, own) {   // 从桌宠的特写拉远，看到它就在电脑桌面上，还能拖到别处
     ground(PINK, 1500); const one = C.mode === 'pet', q = ease((f - 14) / 24), z = mix(1.95, 1, q), y = 230; x.save(); x.translate(540, 1280); x.scale(z, z); x.translate(mix(one ? -667 : -690, -540, q), mix(-1190, -1280, q));
     box(60, 560 + y, 960, 690, [38, 38, 0, 0], INK); x.save(); x.beginPath(); x.rect(86, 586 + y, 908, 650); x.clip(); desk(86, 586 + y, 908, 650, f, 0, .86);
     const s = .92, d = ease((f - 72) / 28), up = sin(PI * clamp((f - 68) / 36)) * 26, X = one ? mix(294, -92, d) : mix(262, 20, d); layer(0, 810, s, X, 1172 + y - 446 * s - up);
     if (f > 46) { const a = ease((f - 46) / 20), hx = X + (one ? 470 : 668) * s, hy = 1172 + y - (one ? 60 : 95) * s - up; arrow(mix(960, hx, a), mix(1230 + y, hy, a), .95); } x.restore();
     box(4, 1236 + y, 1072, 62, [8, 8, 40, 40], '#fff6ee', 6); box(450, 1240 + y, 180, 20, [0, 0, 14, 14], INK); x.restore();
+    if (own?.lines) { if (f >= 34) { title(own.lines, f - 34); small(f < 76 ? own.sub : '想放哪儿，就拖到哪儿', f < 76 ? f - 46 : f - 76); } return; }
     if (f >= 34) { title(['它是电脑桌宠', '就住在桌面上'], f - 34); small(f < 76 ? one ? '我敲键盘，它也跟着敲' : '我写文档，它在旁边陪着' : '想放哪儿，就拖到哪儿', f < 76 ? f - 46 : f - 76); }
   }
   const pill = (X, Y, w, h, t, on) => { if (on) box(X, Y, w, h, 12, '#a8301b'); x.fillStyle = on ? '#fff' : INK; font(30); x.textBaseline = 'middle'; x.fillText(t, X + 18, Y + h / 2 + 1); };
@@ -69,7 +70,7 @@ const Film = (() => {
   const SHOTS = {
     pet: [
       { beats: 6, keys: 1, k: 2.4, draw(f, n) { solo(BLUE)(f, n); title(animal() ? [`公司不让带${species()}`, `我把${species()}带进了电脑`] : [`${name()}来上班啦`, '就住在我的电脑里'], f + 7, 118); small(`${name()}的工位，就在我的桌面上`, f - 26); } },
-      { beats: 8, keys: 1, k: 2.4, draw: laptop },
+      { beats: 8, keys: 1, k: 2.4, draw: f => laptop(f) },
       ...[['boba', 1900, MINT, '喝奶茶'], ['call', 1300, PINK, '打电话'], ['lift', 1100, YELLOW, '举铁'], ['phone', 3000, BLUE, '摸鱼']].map(([act, from, bg, w], i) => ({ beats: 3, act, from, k: 2.4, draw(f, n) { solo(bg)(f, n); title(['今天不想上班', `换${name()}来坐班`], i ? 99 : f); small(w + '，它会', f - 2, 64); } })),
       { beats: 4, act: 'eat', from: 1500, k: 2.2, draw: screen(RED, () => ['一到饭点', '它比我还准时'], () => '先吃饱，再干活') },
       { beats: 6, act: 'walk', from: 4200, k: 2.4, draw(f) { park(f); title(['坐久了', '它也想出门溜达'], f, 122); small('右键点一下，它就去公园走走', f - 14); } },
@@ -78,7 +79,7 @@ const Film = (() => {
     ],
     both: [
       { beats: 6, keys: 1, pet: 'tilt', from: 500, k: 2.2, draw(f, n) { ground(BLUE, 1380); const z = mix(1, 1.05, f / n), s = 1.42; x.save(); x.translate(540, 1500); x.scale(z, z); x.translate(-540, -1500); layer(0, 810, s, 540 - 400 * s, 1500 - 444 * s); x.restore(); title(animal() ? [`公司不让带${species()}`, `我把${species()}带进了电脑`] : [`把${name()}`, '带进了我的电脑'], f + 7, 118); small(`我和${name()}，都做成了桌宠`, f - 26); } },
-      { beats: 7, keys: 1, pet: 'tilt', from: 600, k: 2.4, draw: laptop },
+      { beats: 7, keys: 1, pet: 'tilt', from: 600, k: 2.4, draw: f => laptop(f) },
       { beats: 7, keys: 1, pet: 'rest', from: 1500, k: 2.4, swap: SWAP, draw: swap },
       { beats: 4, act: 'eat', pet: 'eat', from: 900, k: 2.2, draw: screen(RED, () => ['我吃工作餐', C.kind === 'cat' ? '它吃猫粮' : C.kind === 'dog' ? '它吃狗粮' : '它也开饭'], () => '一到饭点，它比我还准时') },
       { beats: 6, act: 'fetch', from: 1200, k: 2.2, draw: screen(BLUSH, () => ['开完会很烦？', '丢个球给它'], () => '看它扑过去，气就消了一半') },
@@ -104,15 +105,15 @@ const Film = (() => {
   function shot(mode, s) { begin(s, s.as || mode); size(2.2); tick(33, s.keys); const p = canvas(E.cv.width, E.cv.height); p.getContext('2d').drawImage(E.cv, 0, 0); return p; }
   function card(X, Y, w, h, [bg, floor], one, pic, s) { box(X, Y, w, h, 24, bg); x.save(); x.beginPath(); x.roundRect(X, Y, w, h, 24); x.clip(); x.fillStyle = floor; x.fillRect(X, Y + h - 36, w, 36); layer(0, 810, s, X + w / 2 - (one ? 405 : 415) * s, Y + h - 16 - 444 * s, pic); x.restore(); x.beginPath(); x.roundRect(X, Y, w, h, 24); x.lineWidth = 5; x.strokeStyle = INK; x.stroke(); }
   const png = o => new Promise(r => o.toBlob(r, 'image/png'));
-  async function poster(c, mode) {
+  async function poster(c, mode, own) {   // own：宣传用的标题和底色
     await loadFont(); setup({ ...c, mode }); const o = canvas(1080, 1440), one = mode === 'pet', snack = { dog: '喂它啃骨头', cat: '喂它小鱼干' }[C.kind] || '喂它零食';
     const hero = shot(mode, one ? { keys: 1, from: 300 } : { keys: 1, pet: 'tilt', from: 1500 }), cards = (one ? [
       [{ act: 'boba', from: 2500 }, '喝奶茶', MINT], [{ act: 'eat', from: 2500 }, '吃饭', RED], [{ act: 'call', from: 1900 }, '打电话', PINK], [{ act: 'phone', from: 2000 }, '摸鱼', YELLOW],
       [{ act: 'lift', from: 1700 }, '举铁', BLUSH], [{ act: 'stretch', from: 1900 }, '伸懒腰', MINT], [{ act: 'sleep', from: 4000 }, '睡觉', PINK], [{ act: 'walk', from: 6000 }, '遛弯', SKY]] : [
       [{ act: 'eat', pet: 'eat', from: 2500 }, '一起吃饭', RED], [{ act: 'fetch', from: 1500 }, '丢球给它', MINT], [{ act: 'treat', from: 4800 }, snack, BLUSH], [{ act: 'walk', from: 4700 }, '出门遛弯', SKY],
       [{ act: 'walk', from: 18600 }, '摸摸头', SKY], [{ act: 'boba', pet: 'roll', from: 2500 }, '看它打滚', PINK], [{ act: 'sleep', pet: 'sleep', from: 4000 }, '一起睡觉', BLUE], [{ keys: 1, from: 300, as: 'pet' }, '换它上班', MINT]]).map(([s, label, bg]) => [shot(mode, s), label, bg, one || s.as === 'pet']);
-    x = o.getContext('2d'); W = 1080; H = 1440; night = false; x.imageSmoothingQuality = 'high'; ground(one ? BLUE : YELLOW, 770);
-    title(one ? [`${name()}来上班啦`, '就住在我的桌面上'] : ['我上班', `${name()}陪着我`], 99, 112, 56); small(one ? '我敲键盘，它也跟着敲。我走开，它就偷懒' : '一起吃饭，一起加班，一起出门遛弯', 99, 44, 356);
+    x = o.getContext('2d'); W = 1080; H = 1440; night = false; x.imageSmoothingQuality = 'high'; ground(own?.bg || (one ? BLUE : YELLOW), 770);
+    title(own ? own.lines : one ? [`${name()}来上班啦`, '就住在我的桌面上'] : ['我上班', `${name()}陪着我`], 99, 112, 56); small(own ? own.sub : one ? '我敲键盘，它也跟着敲。我走开，它就偷懒' : '一起吃饭，一起加班，一起出门遛弯', 99, 44, 356);
     if (one) layer(212, 598, 1.12, 540 - 193 * 1.12, 850 - 444 * 1.12, hero); else layer(0, 810, 1.02, 540 - 400 * 1.02, 850 - 444 * 1.02, hero);
     cards.forEach(([pic, label, bg, single], i) => { const w = 228, h = 176, X = 60 + i % 4 * 244, Y = 890 + (i >> 2) * 244; card(X, Y, w, h, bg, single, pic, single ? .42 : .3); x.fillStyle = INK; x.textAlign = 'center'; x.textBaseline = 'middle'; fit(label, 34, w); x.fillText(label, X + w / 2, Y + h + 30); });
     font(28); x.globalAlpha = .8; x.fillText('按照片画的电脑桌宠，Windows 和 Mac 都能用', 540, 1404); x.globalAlpha = 1; x.textAlign = 'left'; return png(o);
@@ -153,6 +154,68 @@ const Film = (() => {
     lay(true); return png(o);
   }
 
+  /* ---------- 宣传：先放两张照片，再变成桌宠。C.photos = { me, pet }；o 是这一期的文案和底色（promo.js） ---------- */
+  const COLORS = { BLUE, PINK, RED, YELLOW, BLUSH, MINT }, AI = '人物和宠物照片由 AI 生成';
+  const trims = new WeakMap(), figure = w => {   // 去掉四周的空白，人和宠物才能一样撑满相纸
+    const i = w === 'me' ? C.walker.u || C.walker.g : C.poses.sit.open; if (trims.has(i)) return trims.get(i); const d = i.getContext('2d').getImageData(0, 0, i.width, i.height).data; let a = i.width, b = i.height, c = 0, e = 0;
+    for (let y = 0; y < i.height; y++) for (let u = 0; u < i.width; u++) if (d[(y * i.width + u) * 4 + 3] > 40) { a = min(a, u); c = max(c, u); b = min(b, y); e = max(e, y); }
+    const p = canvas(c - a + 1, e - b + 1); p.getContext('2d').drawImage(i, -a, -b); trims.set(i, p); return p;
+  };
+  function cover(i, X, Y, w, h) { const iw = i.naturalWidth || i.width, ih = i.naturalHeight || i.height, s = max(w / iw, h / ih); x.save(); x.beginPath(); x.rect(X, Y, w, h); x.clip(); x.drawImage(i, X + (w - iw * s) / 2, Y + (h - ih * s) * .35, iw * s, ih * s); x.restore(); }
+  function inside(i, X, Y, w, h) { const s = min(w / i.width, h / i.height); x.drawImage(i, X + (w - i.width * s) / 2, Y + h - i.height * s, i.width * s, i.height * s); }
+  function polaroid(who, cx, cy, w, tilt, flip = 0, bg = MINT[0]) {   // 相纸。flip：0 是照片，1 翻过来是卡通
+    const h = w * 1.27, p = w * .06, ph = h - p * 2 - w * .13, sx = abs(cos(PI * flip)); x.save(); x.translate(cx, cy); x.rotate(tilt); x.scale(max(.02, sx), 1); x.fillStyle = 'rgba(60,30,20,.2)'; x.beginPath(); x.roundRect(-w / 2 + 10, -h / 2 + 14, w, h, 14); x.fill();
+    box(-w / 2, -h / 2, w, h, 14, '#fffaf5', 6); if (flip < .5) cover(C.photos[who], -w / 2 + p, -h / 2 + p, w - p * 2, ph); else { x.fillStyle = bg; x.fillRect(-w / 2 + p, -h / 2 + p, w - p * 2, ph); inside(figure(who), -w / 2 + p * 2, -h / 2 + p * 2, w - p * 4, ph - p * 1.6); } x.restore();
+  }
+  function spark(cx, cy, r, f) { if (f < 0 || f > 18) return; const u = out(f / 18); x.save(); x.lineCap = 'round'; x.lineWidth = 14 * (1 - u) + 2; for (let i = 0; i < 12; i++) { const a = i / 12 * PI * 2; x.strokeStyle = ['#ffc62e', '#fffaf5', '#ff7d5c'][i % 3]; x.beginPath(); x.moveTo(cx + cos(a) * r * mix(.7, 1.05, u), cy + sin(a) * r * mix(.7, 1.05, u)); x.lineTo(cx + cos(a) * r * mix(.8, 1.3, u), cy + sin(a) * r * mix(.8, 1.3, u)); x.stroke(); } x.restore(); }
+  const mark = (X, Y, z = 36) => { x.save(); x.globalAlpha = .75; font(z); x.fillStyle = INK; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(AI, X, Y); x.restore(); };
+  const scene2 = (s, foot) => layer(0, 810, s, 540 - 400 * s, foot - 444 * s);
+  // 能挑的动作镜头。beats 由 script 分配
+  const PARTS = {
+    eat: { act: 'eat', pet: 'eat', from: 900, k: 2.2, draw: screen(RED, () => ['到饭点了', '它陪你一起吃'], () => '你吃工作餐，它也开饭') },
+    fetch: { act: 'fetch', from: 1200, k: 2.2, draw: screen(BLUSH, () => ['开会开烦了？', '丢个球给它'], () => '看它扑过去，气就消了一半') },
+    boba: { act: 'boba', pet: 'roll', from: 1500, k: 2.2, draw: screen(MINT, () => ['累了就停一停', '喝口奶茶歇一歇'], () => '它在旁边打滚给你看') },
+    walk: { act: 'walk', from: 4200, k: 2.4, draw(f) { park(f); title(['坐久了', '带它出去遛一圈'], f, 122); small('不用离开桌面，也能出门走走', f - 14); } },
+    stroke: { act: 'walk', from: 17500, k: 2.4, draw(f) { park(f); title(['走到一半', '停下来摸摸头'], f, 122); small('它会坐好，等你摸完再走', f - 14); } },
+    sleep: { act: 'sleep', pet: 'sleep', from: 3000, k: 2.2, dark: 1, draw: screen(NIGHT, () => ['离开一分钟', '一起睡着了'], () => '动一下鼠标，马上醒来', { dark: 1 }) },
+    swap: { keys: 1, pet: 'rest', from: 1500, k: 2.4, swap: SWAP, draw: swap },
+    solo: { as: 'pet', act: 'phone', from: 2600, k: 2.4, draw(f, n) { solo(YELLOW)(f, n); title(['你去休息', '让它替你摸鱼'], f); small('打电话、举铁、吃饭，它都会', f - 12); } },
+    lift: { as: 'pet', act: 'lift', from: 1100, k: 2.4, draw(f, n) { solo(BLUE)(f, n); title(['它比你自律', '上班还举铁'], f); small('右键点一下，动作随便挑', f - 12); } },
+  };
+  function script(o) {   // 一共 48 拍，24 秒：照片 6 + 变身 6 + 住进电脑 7 + 四个动作 22 + 结尾 7
+    const bg = COLORS[o.color], other = COLORS[o.color2], beats = o.acts.includes('swap') ? o.acts.map(a => a === 'swap' ? 7 : 5) : [6, 6, 5, 5];
+    return [
+      { beats: 6, still: 1, k: .2, draw(f, n) {
+        ground(bg, 1500); const z = mix(1, 1.04, f / n), drop = (d, who, X, Y, w, t) => { const q = f - d; if (q < 0) return; const u = back(q / 10); polaroid(who, X, mix(Y - 260, Y, u), w, mix(t * 3, t, u)); };
+        x.save(); x.translate(540, 1100); x.scale(z, z); x.translate(-540, -1100); drop(-4, 'me', 330, 980, 520, -.07); drop(16, 'pet', 740, 1160, 520, .06); x.restore(); mark(540, 1590); title(o.hook, f + 7, 122); small(o.sub, f - 24, 54, 560);
+      } },
+      { beats: 6, still: 1, k: .2, draw(f) {
+        ground(other, 1500); const a = ease((f - 16) / 16), b = ease((f - 24) / 16); polaroid('me', 330, 1040, 480, mix(-.07, -.03, a), a, '#fff0c9'); polaroid('pet', 750, 1040, 480, mix(.06, .03, b), b, '#fff0c9'); spark(330, 1040, 420, f - 30); spark(750, 1040, 420, f - 38);
+        const late = f >= 24; title(late ? ['画成你们的样子', '做成一对桌宠'] : ['一张你的照片', '一张它的照片'], late ? f - 24 : f + 5, 122); small('发型、眼镜、毛色和花纹，都照着照片画', f - 48);
+      } },
+      { beats: 7, keys: 1, pet: 'tilt', from: 600, k: 2.4, draw: f => laptop(f, { lines: o.live, sub: '你敲键盘，桌面上的你也跟着敲' }) },
+      ...o.acts.map((a, i) => ({ ...PARTS[a], beats: beats[i] })),
+      { beats: 7, keys: 1, pet: 'rest', from: 1500, k: 2.2, draw(f) { ground(bg, 1380); const b = back(f / 9); x.save(); x.translate(0, (1 - b) * 200); scene2(1.42, 1500); x.restore(); title(o.end, f, 122); small('想要你家那只？评论区告诉我它叫什么', f - 20); } },
+    ];
+  }
+  // 小红书图文：6 张 1080×1440
+  async function posters(c, o, report = () => {}) {
+    await loadFont(); setup({ ...c, mode: 'both' }); const pic = { both: shot('both', { keys: 1, pet: 'tilt', from: 1500 }), pet: shot('pet', { keys: 1, from: 300 }) }, bg = COLORS[o.color], other = COLORS[o.color2], list = [];
+    const page = async (floor, col, f) => { const p = canvas(1080, 1440); x = p.getContext('2d'); W = 1080; H = 1440; night = false; x.imageSmoothingQuality = 'high'; ground(col, floor); f(); list.push(await png(p)); report(list.length / 6); await rest(); };
+    const arrowDown = (X, Y) => { x.save(); x.translate(X, Y); x.beginPath(); x.moveTo(-22, -46); x.lineTo(22, -46); x.lineTo(22, 0); x.lineTo(54, 0); x.lineTo(0, 54); x.lineTo(-54, 0); x.lineTo(-22, 0); x.closePath(); x.fillStyle = '#a8301b'; x.fill(); x.lineWidth = 6; x.lineJoin = 'round'; x.strokeStyle = INK; x.stroke(); x.restore(); };
+    await page(1290, bg, () => { polaroid('me', 318, 610, 350, -.07); polaroid('pet', 762, 610, 350, .06); title(o.hook, 99, 140, 52); arrowDown(540, 860); layer(0, 810, 1.02, 540 - 400 * 1.02, 1370 - 444 * 1.02, pic.both); mark(540, 1410, 28); });
+    await page(1330, other, () => { title(['照片长这样', '桌宠就长这样'], 99, 112, 56); [['me', 600], ['pet', 1080]].forEach(([w, Y]) => { polaroid(w, 290, Y, 340, -.03); polaroid(w, 790, Y, 340, .03, 1, '#fff0c9'); x.save(); x.translate(540, Y); x.rotate(-PI / 2); arrowDown(0, 0); x.restore(); }); x.fillStyle = INK; mark(540, 1396, 28); });
+    await page(1250, bg, () => { title(o.live, 99, 112, 56); small('想放哪儿，就拖到哪儿', 99, 46, 352); x.translate(0, -262); box(36, 672, 1008, 880, 36, INK); x.save(); x.beginPath(); x.roundRect(62, 698, 956, 800, 14); x.clip(); desk(62, 698, 956, 800, 60, 0); layer(0, 810, 1.15, 540 - 405 * 1.15, 1424 - 444 * 1.15, pic.both); x.restore(); x.beginPath(); x.arc(540, 1524, 8, 0, 7); x.fillStyle = '#8c6a5c'; x.fill(); x.beginPath(); x.moveTo(450, 1552); x.lineTo(630, 1552); x.lineTo(655, 1645); x.lineTo(425, 1645); x.closePath(); x.fillStyle = '#d8c6ba'; x.fill(); x.lineWidth = 6; x.strokeStyle = INK; x.stroke(); box(360, 1632, 360, 26, 13, '#fff6ee', 6); });
+    list.push(await poster({ ...c }, 'both', { bg: other, lines: ['不只是坐着', '它会陪你做很多事'], sub: '右键点一下，动作随便挑' })); report(4 / 6);
+    list.push(await poster({ ...c }, 'pet', { bg, lines: ['不想上班？', '换它来坐班'], sub: '你去休息，它坐到电脑前替你敲键盘' })); report(5 / 6); setup({ ...c, mode: 'both' });
+    await page(1310, other, () => {
+      title(['三步，把它', '接到你的电脑里'], 99, 112, 56); const rows = ['一张你的照片\n一张它的照片', '画成你们的样子\n眼镜、花纹都照着画', '装到电脑上\nWindows 和 Mac 都能用'];
+      rows.forEach((t, i) => { const Y = 370 + i * 304; box(60, Y, 960, 278, 30, '#fff8f2', 6); if (i === 0) { polaroid('me', 200, Y + 139, 160, -.05); polaroid('pet', 370, Y + 139, 160, .05); } else if (i === 1) { inside(figure('me'), 100, Y + 28, 170, 224); inside(figure('pet'), 270, Y + 70, 190, 182); } else { const s = .49; layer(0, 810, s, 280 - 405 * s, Y + 246 - 444 * s, pic.both); }
+        x.beginPath(); x.arc(540, Y + 92, 34, 0, 7); x.fillStyle = '#a8301b'; x.fill(); font(42); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(i + 1, 540, Y + 94); x.textAlign = 'left'; const [p, q] = t.split('\n'); x.fillStyle = INK; fit(p, 50, 400); x.fillText(p, 594, Y + 94); fit(q, i ? 38 : 50, 400); x.fillText(q, 594, Y + 176); });
+      font(42); x.fillStyle = INK; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('想要你家那只？评论区告诉我它叫什么', 540, 1370); x.textAlign = 'left';
+    }); return list;
+  }
+
   /* ---------- 视频 ---------- */
   const oops = code => Object.assign(new Error(code), { code });
   async function sound(shots) {   // 音乐，加上每次换镜头的“啵”和敲键盘的声音
@@ -160,16 +223,16 @@ const Film = (() => {
     const tone = (t, a, b, len, vol, type = 'sine') => { const s = ac.createOscillator(), g = ac.createGain(); s.type = type; s.frequency.setValueAtTime(a, t); s.frequency.linearRampToValueAtTime(b, t + len); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + len); s.connect(g).connect(ac.destination); s.start(t); s.stop(t + len); };
     let at = 0; shots.forEach((s, i) => { if (i) tone(at, 420, 1050, .11, .13); if (s.keys && i < 2) for (let k = 0; k * .1333 < s.beats / 2 - .2; k++) if (k % 9 !== 7) tone(at + k * .1333 + .03, 1500 + k * 137 % 500, 300, .035, i ? .05 : .08, 'triangle'); at += s.beats / 2; }); return ac.startRendering();
   }
-  async function video(c, mode, report = () => {}, stop = () => false) {
+  async function video(c, mode, report = () => {}, stop = () => false, own) {   // own：宣传视频的文案
     if (!window.VideoEncoder) throw oops('browser'); await Promise.all([loadFont(), window.Mp4Muxer || new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'lib/mp4-muxer.js'; s.onload = ok; s.onerror = no; document.head.append(s); })]);
-    setup({ ...c, mode }); const shots = SHOTS[mode], total = shots.reduce((n, s) => n + s.beats * BEAT, 0), o = canvas(1080, 1920); x = o.getContext('2d', { alpha: false }); const ctx = x, first = async (Kind, list) => { for (const q of list) try { if ((await Kind.isConfigSupported(q)).supported) return q; } catch { /* 试下一个 */ } };
+    setup({ ...c, mode }); const shots = own ? script(own) : SHOTS[mode], total = shots.reduce((n, s) => n + s.beats * BEAT, 0), o = canvas(1080, 1920); x = o.getContext('2d', { alpha: false }); const ctx = x, first = async (Kind, list) => { for (const q of list) try { if ((await Kind.isConfigSupported(q)).supported) return q; } catch { /* 试下一个 */ } };
     const V = await first(VideoEncoder, ['avc1.640028', 'avc1.4d0028', 'avc1.42002a', 'vp09.00.41.08'].map(codec => ({ codec, width: 1080, height: 1920, bitrate: 9e6, framerate: FPS }))); if (!V) throw oops('browser');
     const A = window.AudioEncoder && await first(AudioEncoder, ['mp4a.40.2', 'opus'].map(codec => ({ codec, sampleRate: codec === 'opus' ? 48000 : 44100, numberOfChannels: 2, bitrate: 160000 })));
     let failed = null; const fail = e => { failed ||= e; }, mux = new Mp4Muxer.Muxer({ target: new Mp4Muxer.ArrayBufferTarget(), fastStart: 'in-memory', video: { codec: V.codec.startsWith('avc') ? 'avc' : 'vp9', width: 1080, height: 1920, frameRate: FPS }, ...(A ? { audio: { codec: A.codec === 'opus' ? 'opus' : 'aac', sampleRate: A.sampleRate, numberOfChannels: 2 } } : {}) });
     const ve = new VideoEncoder({ output: (k, m) => mux.addVideoChunk(k, m), error: fail }); ve.configure(V);
     try {
       let n = 0; for (const s of shots) {
-        const len = s.beats * BEAT; begin(s, mode); size(s.k);
+        const len = s.beats * BEAT; begin(s, s.as || mode); size(s.k);
         for (let f = 0; f < len; f++, n++) {
           if (failed) throw failed; if (stop()) throw oops('stopped'); if (f === s.swap) E.setMode('pet'); tick(1000 / FPS, s.keys); x = ctx; W = 1080; H = 1920; x.globalAlpha = 1; x.imageSmoothingQuality = 'high'; s.draw(f, len);
           const v = new VideoFrame(o, { timestamp: round(n * 1e6 / FPS), duration: round(1e6 / FPS) }); ve.encode(v, { keyFrame: n % 60 === 0 }); v.close(); if (ve.encodeQueueSize > 6) while (ve.encodeQueueSize > 2 && !failed) await new Promise(r => setTimeout(r, 4)); if (n % 4 === 0) { report(n / total); await rest(); }
@@ -184,6 +247,6 @@ const Film = (() => {
     } finally { if (ve.state !== 'closed') ve.close(); }
   }
   // 检查用：只画指定的几帧
-  async function still(c, mode, i, frames) { await loadFont(); setup({ ...c, mode }); const o = canvas(1080, 1920), s = SHOTS[mode][i], pics = []; begin(s, mode); size(s.k); for (let f = 0; f < s.beats * BEAT; f++) { if (f === s.swap) E.setMode('pet'); tick(1000 / FPS, s.keys); if (!frames.includes(f)) continue; x = o.getContext('2d'); W = 1080; H = 1920; x.globalAlpha = 1; s.draw(f, s.beats * BEAT); const p = canvas(270, 480); p.getContext('2d').drawImage(o, 0, 0, 270, 480); pics.push(p); } return pics; }
-  return { poster, manual, video, still, count: mode => SHOTS[mode].length };
+  async function still(c, mode, i, frames, own) { await loadFont(); setup({ ...c, mode }); const o = canvas(1080, 1920), s = (own ? script(own) : SHOTS[mode])[i], pics = []; begin(s, s.as || mode); size(s.k); for (let f = 0; f < s.beats * BEAT; f++) { if (f === s.swap) E.setMode('pet'); tick(1000 / FPS, s.keys); if (!frames.includes(f)) continue; x = o.getContext('2d'); W = 1080; H = 1920; x.globalAlpha = 1; s.draw(f, s.beats * BEAT); const p = canvas(270, 480); p.getContext('2d').drawImage(o, 0, 0, 270, 480); pics.push(p); } return pics; }
+  return { poster, posters, manual, video, PARTS: Object.keys(PARTS), still, count: mode => SHOTS[mode].length };
 })();
