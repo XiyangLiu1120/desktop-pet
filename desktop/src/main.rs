@@ -61,9 +61,10 @@ fn set_look(app: AppHandle, scale: f64, opacity: f64) {
 fn ours(u: &tauri::Url) -> bool { u.scheme() == "tauri" || u.host_str() == Some("tauri.localhost") }   // 不去别的网址
 fn pet_window(app: &AppHandle) -> tauri::Result<()> {
     let (w, h) = size(app);
+    let watch = if std::env::var_os("PET_TEST").is_some() { WATCH } else { "" };
     let win = WebviewWindowBuilder::new(app, "pet", WebviewUrl::App("index.html".into())).title("桌宠").inner_size(w, h).decorations(false).transparent(true).background_color(Color(0, 0, 0, 0)).shadow(false)
         .resizable(false).maximizable(false).minimizable(false).skip_taskbar(true).always_on_top(true).visible_on_all_workspaces(true).focused(false).focusable(false).accept_first_mouse(true).visible(false)
-        .background_throttling(BackgroundThrottlingPolicy::Disabled).on_navigation(ours)
+        .background_throttling(BackgroundThrottlingPolicy::Disabled).on_navigation(ours).initialization_script(watch)
         .on_page_load(|w, p| if p.event() == PageLoadEvent::Finished { system::show(&w); let _ = w.set_ignore_cursor_events(true); OVER.store(false, Relaxed); READY.store(true, Relaxed); }).build()?;
     system::float(&win); place(&win);
     Ok(())
@@ -206,6 +207,8 @@ fn main() {
         });
 }
 
+const WATCH: &str = "window.petLog=[];addEventListener('error',e=>petLog.push('error '+(e.message||e.target?.src?.slice(0,60))),true);addEventListener('unhandledrejection',e=>petLog.push('rejected '+(e.reason?.stack||e.reason)));addEventListener('securitypolicyviolation',e=>petLog.push('csp '+e.violatedDirective+' '+e.blockedURI.slice(0,60)))";
+const PROBE: &str = "(async()=>{const c=document.getElementById('scene'),d=c.getContext('2d').getImageData(0,0,c.width||1,c.height||1).data;let n=0;for(let i=3;i<d.length;i+=4)if(d[i]>25)n++;const page={w:c.width,h:c.height,drawn:n/(d.length/4),opacity:document.documentElement.style.opacity,agent:navigator.userAgent,seen:document.visibilityState,log:petLog,engine:typeof PetEngine};try{const o=await Promise.race([petHost.character(),new Promise(r=>setTimeout(r,1000,'late'))]);page.character=typeof o==='string'?o:o&&Object.keys(o).length;if(o?.badge){const i=new Image;i.src=o.badge;page.image=await Promise.race([i.decode().then(()=>i.width,String),new Promise(r=>setTimeout(r,1000,'late'))])}}catch(e){page.failed=String(e)}__TAURI_INTERNALS__.invoke('tested',{page})})()";
 /* ---------- 自动测试用：PET_TEST 是写结果的文件，到时间就退出 ---------- */
 fn test(app: &AppHandle) {
     let env = |k: &str| std::env::var(k).ok(); if env("PET_TEST").is_none() { return; }
@@ -214,8 +217,8 @@ fn test(app: &AppHandle) {
     thread::spawn(move || {
         thread::sleep(Duration::from_millis(3000)); if let Some((label, js)) = js.as_deref().and_then(|j| j.split_once('|')) { if let Some(w) = a.get_webview_window(label) { let _ = w.eval(js); } }
         thread::sleep(Duration::from_millis(wait.saturating_sub(3000)));
-        if let Some(w) = a.get_webview_window("pet") { let _ = w.eval("{const c=document.getElementById('scene'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;for(let i=3;i<d.length;i+=4)if(d[i]>25)n++;__TAURI_INTERNALS__.invoke('tested',{page:{w:c.width,h:c.height,drawn:n/(d.length/4),opacity:document.documentElement.style.opacity,agent:navigator.userAgent}})}"); }
-        thread::sleep(Duration::from_millis(1500)); if std::fs::metadata(std::env::var("PET_TEST").unwrap()).is_err() { tested(a, Value::Null); }
+        if let Some(w) = a.get_webview_window("pet") { let _ = w.eval(PROBE); }
+        thread::sleep(Duration::from_millis(3500)); if std::fs::metadata(std::env::var("PET_TEST").unwrap()).is_err() { tested(a, Value::Null); }
     });
 }
 #[tauri::command]

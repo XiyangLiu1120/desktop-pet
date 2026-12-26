@@ -19,18 +19,18 @@ $exe = "$env:LOCALAPPDATA\Programs\MyDesktopPet\MyDesktopPet.exe"; $area = [Wind
 function Front { $s = New-Object Text.StringBuilder 200; [U]::GetClassName([U]::GetForegroundWindow(), $s, 200) | Out-Null; "$s" }
 function Shot($n) { $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; $g = [Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size); $i.Save("$Root\shot-win-$n.png") }
 function Tap($v) { [U]::keybd_event($v, 0, 0, [UIntPtr]::Zero); Start-Sleep -m 60; [U]::keybd_event($v, 0, 2, [UIntPtr]::Zero); Start-Sleep -m 60 }
-function Move($x, $y) { [U]::SetCursorPos($x, $y) | Out-Null; [U]::mouse_event(1, 1, 0, 0, [UIntPtr]::Zero); Start-Sleep -m 30 }
+function Aim($x, $y) { [U]::SetCursorPos($x, $y) | Out-Null; [U]::mouse_event(1, 1, 0, 0, [UIntPtr]::Zero); Start-Sleep -m 30 }
 function Button($f) { [U]::mouse_event($f, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -m 60 }
 function Go($name, $wait, $vars, $arg, [scriptblock]$do) {
   $env:PET_TEST = "$Root\state-$name.json"; $env:PET_WAIT = $wait; Remove-Item $env:PET_TEST -ea 0; foreach ($k in 'PET_WINDOW', 'PET_JS') { Remove-Item "env:$k" -ea 0 }; foreach ($k in $vars.Keys) { Set-Item "env:$k" $vars[$k] }
   $p = if ($arg) { Start-Process $exe -ArgumentList "`"$arg`"" -PassThru } else { Start-Process $exe -PassThru }
   if ($do) { & $do }; if (-not $p.WaitForExit($wait + 20000)) { "$name did not stop"; $p.Kill() }; "== $name"; if (Test-Path $env:PET_TEST) { Get-Content $env:PET_TEST } else { 'NO STATE' }
 }
-$note = Start-Process notepad -PassThru; Start-Sleep 3
-Go 'keys' 16000 @{} "$PWD\test.deskpet" {
-  Start-Sleep 6; "front $(Front)"; foreach ($v in 65, 83, 68, 70) { Tap $v }; Shot 'keys'
-  Move ($px + 200) ($py + 275); Start-Sleep -m 500; Move ($px + 202) ($py + 276); Start-Sleep -m 500; Button 2; Button 4; Start-Sleep -m 500; "front after click $(Front)"
-  Button 2; foreach ($i in 1..10) { Move ($px + 202 - 20 * $i) ($py + 276 - 15 * $i) }; Start-Sleep -m 300; Button 4; Start-Sleep -m 600; "front after drag $(Front)"
+$note = Start-Process notepad.exe -PassThru; Start-Sleep 3
+Go 'keys' 24000 @{} "$PWD\test.deskpet" {
+  Start-Sleep 12; "front $(Front)"; foreach ($v in 65, 83, 68, 70) { Tap $v }; Shot 'keys'
+  Aim ($px + 200) ($py + 275); Start-Sleep -m 500; Aim ($px + 202) ($py + 276); Start-Sleep -m 500; Button 2; Button 4; Start-Sleep -m 500; "front after click $(Front)"
+  Button 2; foreach ($i in 1..10) { Aim ($px + 202 - 20 * $i) ($py + 276 - 15 * $i) }; Start-Sleep -m 300; Button 4; Start-Sleep -m 600; "front after drag $(Front)"
   Button 8; Button 16; Start-Sleep 1; Shot 'menu'; Tap 27; Tap 27
 }
 Go 'look' 9000 @{ PET_WINDOW = 'look'; PET_JS = 'look|for(const [i,v] of [["scale",60],["opacity",50]]){const n=document.getElementById(i);n.value=v;n.dispatchEvent(new Event("input"))}' } $null { Start-Sleep 7; Shot 'look' }
