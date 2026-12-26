@@ -106,7 +106,7 @@ const Film = (() => {
   function card(X, Y, w, h, [bg, floor], one, pic, s) { box(X, Y, w, h, 24, bg); x.save(); x.beginPath(); x.roundRect(X, Y, w, h, 24); x.clip(); x.fillStyle = floor; x.fillRect(X, Y + h - 36, w, 36); layer(0, 810, s, X + w / 2 - (one ? 405 : 415) * s, Y + h - 16 - 444 * s, pic); x.restore(); x.beginPath(); x.roundRect(X, Y, w, h, 24); x.lineWidth = 5; x.strokeStyle = INK; x.stroke(); }
   const png = o => new Promise(r => o.toBlob(r, 'image/png'));
   async function poster(c, mode, own) {   // own：宣传用的标题和底色
-    await loadFont(); setup({ ...c, mode }); const o = canvas(1080, 1440), one = mode === 'pet', snack = { dog: '喂它啃骨头', cat: '喂它小鱼干' }[C.kind] || '喂它零食';
+    await loadFont(); setup({ ...c, mode }); const o = canvas(1080, 1440), one = mode === 'pet', snack = { dog: '喂它啃骨头', cat: '喂它吃鱼干' }[C.kind] || '喂它小饼干';
     const hero = shot(mode, one ? { keys: 1, from: 300 } : { keys: 1, pet: 'tilt', from: 1500 }), cards = (one ? [
       [{ act: 'boba', from: 2500 }, '喝奶茶', MINT], [{ act: 'eat', from: 2500 }, '吃饭', RED], [{ act: 'call', from: 1900 }, '打电话', PINK], [{ act: 'phone', from: 2000 }, '摸鱼', YELLOW],
       [{ act: 'lift', from: 1700 }, '举铁', BLUSH], [{ act: 'stretch', from: 1900 }, '伸懒腰', MINT], [{ act: 'sleep', from: 4000 }, '睡觉', PINK], [{ act: 'walk', from: 6000 }, '遛弯', SKY]] : [
@@ -132,7 +132,7 @@ const Film = (() => {
     const mac = ['双击压缩包解压，留在“下载”文件夹里。', '打开“安装桌宠.dmg”，把图标拖进“应用程序”，再从那里打开。', '提示打不开时，去“系统设置”的“隐私与安全性”，拉到下面点“仍要打开”。', '问能不能读取“下载”文件夹时，点允许。', '弹出小窗口时点“打开设置”，打开“桌宠”的开关，它才能跟着你敲键盘。'];
     const plays = [
       [{ keys: 1, from: 300 }, '敲键盘、动鼠标', one ? `你敲哪个键，${n}就敲哪个键。` : `你敲哪个键，桌面上的你也敲哪个键，${n}在旁边陪着。`, BLUE],
-      [{ act: 'boba', from: 2500 }, '右键：挑动作', one ? '喝奶茶、吃饭、打电话、举铁、摸鱼、出去溜达，想看哪个点哪个。' : `“一起玩”里有遛弯、扔球、喂零食。你和${n}也各有自己的动作。`, MINT],
+      [{ act: 'boba', from: 2500 }, '右键：挑动作', one ? '喝奶茶、吃饭、打电话、举铁、摸鱼、出去溜达，想看哪个点哪个。' : `“一起玩”里有遛弯、扔球、${{ dog: '喂骨头', cat: '喂鱼干' }[C.kind] || '喂小饼干'}。你和${n}也各有自己的动作。`, MINT],
       ...(one ? [] : [[{ keys: 1, from: 300, as: 'pet' }, '右键：换宠物上班', `你休息，${n}坐到电脑前替你敲键盘。再点一次就换回来。`, YELLOW]]),
       [{ keys: 1, from: 900 }, '右键：大小和透明度', '拖两个滑块就能调，下次打开还是你调好的样子。', PINK, true],
       [{ act: 'sleep', pet: 'sleep', from: 4000 }, '走开一分钟', `${one ? '它' : '你们'}会睡着，或者开始摸鱼。动一下鼠标或键盘，马上回来上班。`, BLUSH],

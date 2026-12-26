@@ -24,6 +24,7 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 #wrong{margin-top:14px}#wrong[hidden]{display:none}
 .facts{display:grid;gap:12px;align-content:center}
 fieldset{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0;padding:0;border:0}legend{float:left;margin-right:8px}
+#kind.ask{padding:10px;margin:0 -10px;border-radius:16px;outline:3px solid var(--go)}#kind.ask legend::after{content:"？点一下";font-weight:700}
 fieldset label{cursor:pointer}fieldset input{position:absolute;opacity:0}fieldset span{display:block;padding:8px 18px;border:1.5px solid var(--edge);border-radius:14px;background:var(--card)}fieldset :checked+span{background:var(--go);border-color:var(--go);color:var(--goink);font-weight:700}fieldset :focus-visible+span{outline:3px solid var(--go);outline-offset:2px}
 .field{display:flex;align-items:center;gap:12px;white-space:nowrap}.field input{flex:1;font:inherit;color:inherit;min-height:46px;padding:8px 14px;border:1.5px solid var(--edge);border-radius:14px;background:var(--card)}.field input::placeholder{color:inherit;opacity:.6}
 .turns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.45fr);gap:16px}

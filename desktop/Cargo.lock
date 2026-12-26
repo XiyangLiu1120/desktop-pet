@@ -1893,7 +1893,7 @@ dependencies = [
 
 [[package]]
 name = "my-desktop-pet"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "dirs 6.0.0",
  "objc2",

@@ -793,7 +793,7 @@ const ACTIONS = {
 
 // 一起玩的动作：人和宠物同时动。pet 给出宠物这一刻的样子（写法同 PET_ACTIONS），over 画在最前面。
 const arc = (a, b, q, h) => ({ x: mix(a.x, b.x, q), y: mix(a.y, b.y, q) - Math.sin(Math.PI * clamp(q)) * h });
-const snack = () => pet.kind === 'cat' ? fish() : bone();
+const snack = () => pet.kind === 'cat' ? fish() : pet.kind === 'dog' ? bone() : biscuit();   // 狗啃骨头，猫吃鱼干，别的动物吃小饼干
 const WALK = { ms: 27000, out: 1900, sniff: t => seg(t, 8500, 8900) * (1 - seg(t, 11300, 11700)), pat: t => seg(t, 16800, 17300) * (1 - seg(t, 20300, 20800)) };
 Object.assign(ACTIONS, {
   // 遛弯：站起来，桌椅收走，和宠物一起逛公园。路上停两次，一次宠物闻闻地面，一次摸摸它的头。没有走路图时宠物坐推车
@@ -821,7 +821,7 @@ Object.assign(ACTIONS, {
     const b = clamp((t - THROW - 620) / 420), a = PET_ACTIONS.ball, c = t > 3000 ? a.away(t - 3000, D - 3000) : 0, v = ease((D - 250 - t) / 260);   // 落地弹一下，再停在两只爪子中间
     if (v > .02) placed(floor.x - 44 * c, floor.y - Math.sin(Math.PI * b) * 26, 0, v, () => toyBall(0, 0, -44 * c / 18));
   } },
-  treat: { name: '喂零食', us: true, ms: 10000, pose(t, D) {
+  treat: { name: '喂小饼干', names: { dog: '喂骨头', cat: '喂鱼干' }, us: true, ms: 10000, pose(t, D) {
     const u = seg(t, 200, 800) * (1 - seg(t, 3300, 3900)), w = windUp(t);
     return { u, arms: 1, hold: .5, R: { x: CX + 124 + 10 * w, y: 252 - 24 * w }, tilt: .04 * hold(t, D, 200, 700), dx: 4 * u, eyes: t > 3900 && t < 8200 ? 'happy' : 'open', open: t > 2100 && t < 6000 ? .25 : 0, dy: -4 * w };
   }, pet(t, D) {
@@ -952,7 +952,7 @@ const PET_ACTIONS = {
     const c = (t - 900) % 3300 / 3300, dip = t > 900 && t < D - 900 ? seg(c, 0, .07) * (1 - seg(c, .08, .2)) : 0, away = this.away(t, D);
     return { hy: .13 * dip * n, ha: -.07 * away * n, hx: -.05 * away * n, wag: .8, front: q => toyBall(q - 4 - 44 * away, -16, -44 * away / 18) };
   } },
-  bone: { name: '啃零食', names: { dog: '啃骨头', cat: '吃小鱼干' }, pose: 'lie', ms: 11000, go(t, D, n) {
+  bone: { name: '吃小饼干', names: { dog: '啃骨头', cat: '吃鱼干' }, pose: 'lie', ms: 11000, go(t, D, n) {
     const c = t % 3600, bite = seg(c, 300, 700) * (1 - seg(c, 2700, 3100)) * n, k = .5 - .5 * Math.cos(t / 105);
     return { hy: (.09 + .035 * k) * bite, ha: .03 * rub(t, 420) * bite, shut: bite > .5 && c > 1300, wag: .4, front: q => placed(q, -15 + k * bite, -.06 + .03 * rub(t, 420) * bite, 1.05, snack) };
   } },
@@ -1073,6 +1073,10 @@ function toyBall(x, y, a) {
 function bone() {
   const p = () => { g.moveTo(-26, -6); g.bezierCurveTo(-30, -20, -48, -16, -43, -3); g.bezierCurveTo(-52, 8, -34, 20, -26, 7); g.lineTo(26, 7); g.bezierCurveTo(34, 20, 52, 8, 43, -3); g.bezierCurveTo(48, -16, 30, -20, 26, -6); g.closePath(); };
   shape('#fffaf0', p); strokes(2, '#d9c3ac', [[[-18, 2], [0, 4], [18, 2]]]);
+}
+function biscuit() {
+  shape('#e3a765', () => { for (let i = 0; i <= 48; i++) { const a = i / 48 * Math.PI * 2, r = 21 + 1.8 * Math.cos(a * 12); g.lineTo(r * Math.cos(a), r * .82 * Math.sin(a)); } g.closePath(); });
+  g.fillStyle = '#a66a35'; for (const [x, y] of [[-8, -6], [8, -6], [0, 1], [-9, 7], [9, 7]]) { g.beginPath(); g.arc(x, y, 1.9, 0, 7); g.fill(); }
 }
 function dish(left) {
   const h = mix(3, 13, clamp(left * 1.1));
@@ -1408,7 +1412,7 @@ let GROUPS = [];
 const item = (text, box) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'menuitem'); b.append(Object.assign(document.createElement('span'), { textContent: text })); box.append(b); return b; };
 let more = null;
 function buildMenu() {
-  menu.replaceChildren(); const own = {}, us = {}; for (const id in ACTIONS) if (can(id)) { const a = ACTIONS[id]; if (a.us && mode === 'both') us[id] = a; else own[id] = mode === 'pet' && a.solo ? { ...a, name: a.solo } : a; }
+  menu.replaceChildren(); const own = {}, us = {}; for (const id in ACTIONS) if (can(id)) { const a = ACTIONS[id]; if (a.us && mode === 'both') us[id] = { ...a, name: a.names?.[pet.kind] || a.name }; else own[id] = mode === 'pet' && a.solo ? { ...a, name: a.solo } : a; }
   GROUPS = [['me', me + '的动作', own, id => setAct(id, true)]]; if (mode === 'both' && pet.name) GROUPS.unshift(['us', '一起玩', us, id => setAct(id, true)]);
   if (mode === 'both' && pet.name) GROUPS.push(['pet', pet.name + '的动作', pet.list, id => setPet(id, true)]);
   for (const [key, title, list, play] of GROUPS) {
