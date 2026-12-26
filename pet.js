@@ -888,7 +888,7 @@ function drawBits(dt) {
 /* ---------- 宠物：每个姿势一张完整的图 ---------- */
 // 图片不拆开。动起来靠 warp：在图上圈出几块（头、尾巴、屁股……），每块柔和地转一点或挪一点，边缘自然过渡。
 const warp = (() => {
-  const c = document.createElement('canvas'), gl = c.getContext('webgl', { premultipliedAlpha: true, preserveDrawingBuffer: true }); if (!gl) return null;
+  const c = document.createElement('canvas'), gl = c.getContext('webgl', { premultipliedAlpha: true, preserveDrawingBuffer: true }); if (!gl || gl.isContextLost()) return null;   // 没有显卡能用时，不做这种变形
   const N = 5, PAD = .12, sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; }, pr = gl.createProgram();
   gl.attachShader(pr, sh(gl.VERTEX_SHADER, 'attribute vec2 p;varying vec2 v;void main(){v=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}'));
   // a = 圆心 xy、里外半径；b = 转动中心 xy、位移 xy；r = 角度。单位都是图上的像素
