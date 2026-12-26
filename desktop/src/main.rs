@@ -6,7 +6,7 @@ mod input;
 mod system;
 
 use serde_json::{json, Value};
-use std::{sync::{atomic::{AtomicBool, Ordering::Relaxed}, Mutex}, thread, time::Duration};
+use std::{sync::{atomic::{AtomicBool, AtomicU8, Ordering::Relaxed}, Mutex}, thread, time::Duration};
 use tauri::{menu::{MenuBuilder, MenuItem, SubmenuBuilder}, utils::config::BackgroundThrottlingPolicy, webview::PageLoadEvent, window::Color, AppHandle, LogicalSize, Manager, RunEvent, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
 const WIDTH: f64 = 540.0;
@@ -20,6 +20,7 @@ struct App { look: Mutex<Option<Look>>, drag: Mutex<Option<(f64, f64)>>, turn: M
 static OVER: AtomicBool = AtomicBool::new(false);        // 指针在形象上，窗口接收鼠标
 static LISTENING: AtomicBool = AtomicBool::new(false);
 static READY: AtomicBool = AtomicBool::new(false);
+static FAILS: AtomicU8 = AtomicU8::new(0);
 
 fn emit(app: &AppHandle, window: &str, name: &str, args: &[Value]) {
     if let Some(w) = app.get_webview_window(window) { let a: String = args.iter().map(|v| format!(",{v}")).collect(); let _ = w.eval(format!("window.petEmit&&petEmit({}{a})", json!(name))); }
@@ -149,9 +150,10 @@ fn chosen(app: &AppHandle, id: &str) {
 
 /* ---------- 键鼠和 Mac 的权限 ---------- */
 // Mac 上要有“辅助功能”权限（不需要“输入监控”）：允许之后自动接上，不用重开；权限被收回就马上停，免得卡住系统的键鼠
-fn listen(app: &AppHandle) {
-    let ok = system::trusted(false); if ok == LISTENING.load(Relaxed) { return; }
-    if ok { if !input::start() { return; } } else { input::stop(); emit(app, "pet", "release", &[]); }
+fn listen(app: &AppHandle, ok: bool) {
+    if ok == LISTENING.load(Relaxed) { return; }
+    if ok { if !input::start() { if system::trusted(false) || FAILS.fetch_add(1, Relaxed) < 1 { return; } system::reopen(None); app.exit(0); return; } }   // 权限给了却接不上，自己重开一次
+    else { input::stop(); emit(app, "pet", "release", &[]); }
     LISTENING.store(ok, Relaxed);
     if ok { if let Some(w) = app.get_webview_window("allow") { emit(app, "allow", "allowed", &[]); thread::spawn(move || { thread::sleep(Duration::from_millis(2500)); let _ = w.close(); }); } }
 }
@@ -162,7 +164,7 @@ fn again(app: AppHandle) { system::reopen(None); app.exit(0) }
 #[tauri::command(async)]
 fn allow(app: AppHandle) -> bool {
     if system::outside() { return match system::move_in() { Some(p) => { system::reopen(Some(p)); app.exit(0); true } None => false }; }
-    if system::trusted(false) { return true; }
+    if system::trusted_now() { return true; }
     // 换过版本后，设置里的旧开关看着是开的，其实对新版本无效。先清掉桌宠自己的旧记录，再重新申请
     system::ask_again(&app.config().identifier);
     main_thread(&app, |a| if let Some(w) = a.get_webview_window("allow") { let _ = w.set_position(tauri::LogicalPosition::new(24.0, 60.0)); let _ = w.set_always_on_top(true); });
@@ -170,6 +172,7 @@ fn allow(app: AppHandle) -> bool {
 }
 
 fn main() {
+    if MAC && std::env::args().nth(1).as_deref() == Some("--trusted") { std::process::exit(if system::trusted(false) { 0 } else { 1 }); }
     let asked = std::env::args().skip(1).find(|a| is_pet(a));
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, argv, _| match argv.iter().skip(1).find(|a| is_pet(a)) { Some(f) => { take_file(app, f.as_ref()); } None => if app.get_webview_window("pet").is_none() { welcome(app) } }))
@@ -185,13 +188,15 @@ fn main() {
             let first = asked.as_deref().and_then(|f| files::load(f.as_ref())).or_else(|| files::newest().and_then(|f| files::load(&f))).filter(|t| files::check(t).is_some());
             if let Some(t) = first { files::write("character.deskpet", t); files::remove("mode"); }
             if files::load(&files::home().join("character.deskpet")).is_some_and(|t| files::check(&t).is_some()) { pet_window(&app)?; } else { welcome(&app); }
-            listen(&app); if !LISTENING.load(Relaxed) && app.get_webview_window("pet").is_some() { permit(&app); }
+            listen(&app, system::trusted(false)); if !LISTENING.load(Relaxed) && app.get_webview_window("pet").is_some() { permit(&app); }
             let a = app.clone(); thread::spawn(move || for n in 0u64.. {
                 let dragging = a.state::<App>().drag.lock().unwrap().is_some(); thread::sleep(Duration::from_millis(if dragging { 16 } else { 40 }));
                 if READY.load(Relaxed) { main_thread(&a, follow); }
-                if MAC && n % 38 == 37 { main_thread(&a, listen); }
                 if n % 75 == 74 { main_thread(&a, |a| if let Some(w) = a.get_webview_window("pet") { if system::lost(&w) { place(&w) } }); }   // 接着的屏幕拔掉了
             });
+            if MAC { let a = app.clone(); thread::spawn(move || loop {   // 说明窗口开着时问得勤一点
+                thread::sleep(Duration::from_millis(if a.get_webview_window("allow").is_some() { 1500 } else { 6000 })); let ok = system::trusted_now(); main_thread(&a, move |a| listen(a, ok));
+            }); }
             let a = app.clone(); thread::spawn(move || input::pump(|name, args| {
                 if name == "button" && args[0] == json!(true) && OVER.load(Relaxed) || name == "move" && a.state::<App>().drag.lock().unwrap().is_some() { return; }
                 emit(&a, "pet", name, args);
@@ -224,6 +229,6 @@ fn test(app: &AppHandle) {
 #[tauri::command]
 fn tested(app: AppHandle, page: Value) {
     let Ok(f) = std::env::var("PET_TEST") else { return }; let w = app.get_webview_window("pet");
-    let out = json!({ "page": page, "listening": LISTENING.load(Relaxed), "input": input::counts(), "over": OVER.load(Relaxed), "windows": app.webview_windows().keys().collect::<Vec<_>>(), "outside": system::outside(), "look": look_json(get_look(&app)), "bounds": w.as_ref().map(system::bounds), "mode": files::read("mode") });
+    let out = json!({ "page": page, "listening": LISTENING.load(Relaxed), "input": input::counts(), "over": OVER.load(Relaxed), "windows": app.webview_windows().keys().collect::<Vec<_>>(), "outside": system::outside(), "trusted": [system::trusted(false), system::trusted_now()], "look": look_json(get_look(&app)), "bounds": w.as_ref().map(system::bounds), "mode": files::read("mode") });
     let _ = std::fs::write(f, out.to_string()); app.exit(0);
 }

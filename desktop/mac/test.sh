@@ -17,8 +17,8 @@ rm -rf /Applications/MyDesktopPet.app; cp -R $app /Applications/; app=/Applicati
 echo '2 旧版本留下的失效授权：开关是开的，软件仍收不到，点按钮后应清掉'; echo 'identifier "'$id'" and cdhash H"0000000000000000000000000000000000000000"' > /tmp/r.txt; csreq -r /tmp/r.txt -b /tmp/r.bin; grant "X'$(xxd -p /tmp/r.bin | tr -d '\n')'"
 go $app allow 10000 --env PET_WINDOW=allow --env PET_JS='allow|document.getElementById("go").click()' & sleep 9; shot allow; wait; sudo sqlite3 "$db" "SELECT client,auth_value,hex(csreq) FROM access WHERE client='$id'"; osascript -e 'quit app "System Settings"' || true
 echo '3 打开后不用重开：应自动接上并收到 4 个键；点、拖、右键都不抢走正在用的软件'; open -a TextEdit; sleep 3; read x y <<< "$(at)"; echo "pet at $x $y"
-go $app keys 32000 & sleep 7; grant NULL; sleep 7; front before; osascript -e 'tell application "TextEdit" to activate'; sleep 1; front textedit; tap; shot keys
-/tmp/mouse $((x + 200)) $((y + 275)) move click; sleep .5; front click; /tmp/mouse $((x + 200)) $((y + 275)) move drag:-200,-150; sleep .8; front drag
+go $app keys 38000 & sleep 7; grant NULL; sleep 7; front before; osascript -e 'tell application "TextEdit" to activate'; sleep 1; front textedit; tap; shot keys
+/tmp/mouse $((x + 200)) $((y + 275)) move click; sleep 2; front click; /tmp/mouse $((x + 200)) $((y + 275)) move drag:-200,-150; sleep 2; front drag
 (/tmp/mouse $x $((y + 125)) move right) & sleep 2.5; shot menu; /tmp/mouse $x $((y + 125)) esc esc; front menu; wait
 echo '4 权限中途被收回：应停止监听'; go $app off 16000 & sleep 6; tccutil reset Accessibility $id; sleep 4; tap; wait
 echo '5 调大小和透明度，重开后还记得'; go $app look 9000 --env PET_WINDOW=look --env PET_JS='look|for(const [i,v] of [["scale",60],["opacity",50]]){const n=document.getElementById(i);n.value=v;n.dispatchEvent(new Event("input"))}' & sleep 7; shot look; wait

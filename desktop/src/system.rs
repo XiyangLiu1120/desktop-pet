@@ -28,6 +28,7 @@ mod other {
     pub fn float(_: &WebviewWindow) {}
     pub fn show(w: &WebviewWindow) { let _ = w.show(); }
     pub fn trusted(_: bool) -> bool { true }
+    pub fn trusted_now() -> bool { true }
     pub fn outside() -> bool { false }
     pub fn move_in() -> Option<PathBuf> { None }
     pub fn reopen(_: Option<PathBuf>) {}
@@ -39,7 +40,7 @@ pub use other::*;
 #[cfg(target_os = "macos")]
 mod mac {
     use super::*;
-    use objc2::{msg_send, runtime::{AnyClass, AnyObject}, ClassType};
+    use objc2::{msg_send, runtime::{AnyClass, AnyObject, NSObjectProtocol}, ClassType};
     use objc2_app_kit::{NSPanel, NSWindow, NSWindowCollectionBehavior, NSWindowStyleMask};
     use objc2_foundation::{ns_string, NSDictionary, NSNumber, NSString};
     use std::{ffi::c_void, path::Path, process::Command};
@@ -57,6 +58,8 @@ mod mac {
         unsafe {
             object_setClass(n as *const NSWindow as *mut AnyObject, NSPanel::class()); let p = &*(n as *const NSWindow as *const NSPanel);
             n.setStyleMask(n.styleMask() | NSWindowStyleMask::NonactivatingPanel); p.setFloatingPanel(true); p.setBecomesKeyOnlyIfNeeded(true); n.setHidesOnDeactivate(false);
+            // 窗口建好以后再改样式，系统那边不会跟着变，要另外说一声“点了不激活”（Chromium 也是这样做的）
+            if n.respondsToSelector(objc2::sel!(_setPreventsActivation:)) { let _: () = msg_send![n, _setPreventsActivation: true]; }
             n.setCollectionBehavior(NSWindowCollectionBehavior::CanJoinAllSpaces | NSWindowCollectionBehavior::FullScreenAuxiliary | NSWindowCollectionBehavior::Stationary | NSWindowCollectionBehavior::IgnoresCycle);
         }
     }
@@ -66,6 +69,8 @@ mod mac {
         let o: objc2::rc::Retained<NSDictionary<NSString, NSNumber>> = NSDictionary::from_slices(&[ns_string!("AXTrustedCheckOptionPrompt")], &[&*NSNumber::new_bool(ask)]);
         unsafe { AXIsProcessTrustedWithOptions(&*o as *const _ as *const c_void) }
     }
+    // 系统只在软件刚打开时认真查一次权限，之后一直给旧答案。另开一个自己去问，才知道现在有没有
+    pub fn trusted_now() -> bool { std::env::current_exe().is_ok_and(|e| Command::new(e).arg("--trusted").status().is_ok_and(|s| s.success())) }
     fn bundle() -> Option<PathBuf> { let p = std::env::current_exe().ok()?.ancestors().nth(3)?.to_path_buf(); p.extension().is_some_and(|e| e == "app").then_some(p) }
     pub fn outside() -> bool { bundle().is_some_and(|b| !b.starts_with("/Applications") && !dirs::home_dir().is_some_and(|h| b.starts_with(h.join("Applications")))) }
     fn run(cmd: &str, args: &[&std::ffi::OsStr]) -> bool { Command::new(cmd).args(args).status().is_ok_and(|s| s.success()) }
