@@ -1,4 +1,4 @@
-// 做宣传：画一对虚构的人和宠物的照片，再走一遍同样的流程做成桌宠，出一条视频、6 张海报和配文，尺寸按小红书。
+// 做宣传：画一对虚构的人和宠物的照片，再走一遍同样的流程做成桌宠，出海报、视频和宣传文字（选哪样做哪样），尺寸按小红书。
 // 照片的指令在 draw.json（photoMe、photoPet），画面在 film.js（script、posters）。画过的留在浏览器里，换个主题再做一期不用重画。
 {
 const { $, el, store, decode, give, copyText, KINDS, WHY, doing, oops, series, photo, queue, end } = studio.kit;
@@ -7,16 +7,16 @@ const AFTER = { photoMe: KINDS, photoPet: KINDS, pair: ['pet', 'me', 'walk', 'bo
 
 /* ---------- 每次随便想一对新的人和宠物。衣服和项圈不用绿色，抠图要用 ---------- */
 function person() {
-  const she = Math.random() < .5, age = pick(['二十三四', '二十七八', '三十出头', '三十五六']), hair = she ? pick(['齐肩黑色短发', '黑色长直发', '深棕色长卷发', '低马尾', '丸子头', '齐刘海短发']) : pick(['黑色短发', '蓬松的黑色短发，有刘海', '深棕色微卷短发', '利落的寸头']);
+  const she = Math.random() < .5, age = pick(['二十三四岁', '二十七八岁', '三十出头', '三十五六岁']), hair = she ? pick(['齐肩黑色短发', '黑色长直发', '深棕色长卷发', '低马尾', '丸子头', '齐刘海短发']) : pick(['黑色短发', '蓬松的黑色短发，有刘海', '深棕色微卷短发', '利落的寸头']);
   const look = pick(['中国', '中国', '中国', '韩国', '混血']), top = pick(['米白色毛衣', '浅蓝色毛衣', '酒红色卫衣', '灰色卫衣', '藏蓝色针织衫', '姜黄色毛衣', '浅粉色卫衣', '驼色针织衫']), glasses = pick(['，戴黑色细框眼镜', '，戴圆框眼镜', '', '']);
-  return `${age}岁的${look}${she ? '女生' : '男生'}，${hair}${glasses}，穿${top}，${pick(['在家里的书桌旁', '在客厅沙发前', '在办公室工位旁', '在窗边'])}`;
+  return `${age}的${look}${she ? '女生' : '男生'}，${hair}${glasses}，穿${top}，${pick(['在家里的书桌旁', '在客厅沙发前', '在办公室工位旁', '在窗边'])}`;
 }
 const PETS = [
   ['dog', '柯基，黄白相间，胸口和四只脚是白色，额头到鼻子有一道白纹'], ['dog', '柴犬，赤色毛，脸颊、胸口和肚子是白色'], ['dog', '金毛，浅金色长毛，胸前的毛蓬松'], ['dog', '比熊，全身白色卷毛，圆圆的头'], ['dog', '棕色泰迪，全身小卷毛，胸口有一小块白色'], ['dog', '比格犬，黑棕白三色，背上是黑色，嘴和四条腿是白色'], ['dog', '小型田园犬，黄色短毛，嘴和脚尖是白色，立耳'],
   ['cat', '橘猫，橘色虎斑，胸口和四只脚是白色'], ['cat', '银灰色虎斑短毛猫，额头有 M 形花纹，绿眼睛'], ['cat', '蓝灰色英国短毛猫，脸圆，黄眼睛'], ['cat', '布偶猫，浅色长毛，耳朵和脸是灰棕色，蓝眼睛'], ['cat', '三花猫，白色底，背上和头上有橘色、黑色的斑块'], ['cat', '奶牛猫，白色底，头顶、背上和尾巴是黑色'], ['cat', '暹罗猫，奶油色身体，脸、耳朵和尾巴是深棕色，蓝眼睛'],
 ];
-function invent(last) {
-  const [kind, look] = pick(PETS.filter(p => !last || p[0] !== last.kind)), who = person();   // 猫狗轮着来
+function invent(last, only) {
+  const [kind, look] = pick(PETS.filter(p => only ? p[0] === only : !last || p[0] !== last.kind)), who = person();   // 猫狗轮着来
   return { id: Date.now().toString(36), kind, name: pick(['可可', '豆包', '糯米', '布丁', '团子', '年糕', '芝麻', '花卷', '汤圆', '栗子']), used: [], says: { photoMe: who, photoPet: `一只成年的${look}，戴${pick(['红色', '蓝色', '黄色', '棕色'])}细项圈` } };
 }
 
@@ -36,7 +36,8 @@ const THEMES = [
     title: () => '离家在外带不走它，就装进电脑里', body: s => `在外地上学、工作，家里的${s}带不走。\n\n那就把它装进电脑：照着照片画，花纹、毛色都留着，会走路、会打滚，还会坐好等你摸头。\n\n电脑在哪儿，它就在哪儿。`, tags: s => ['异地生活', '留学生活', s === '狗' ? '想念我的狗' : '想念我的猫'] },
 ];
 const animal = c => c.kind === 'dog' ? '狗' : '猫', scriptOf = (t, c) => ({ ...t, hook: t.hook(animal(c)) });
-function words(t, c) { const s = animal(c); return { title: t.title(s), body: `${t.body(s)}\n\n想要你家那只？在评论区告诉我它叫什么。\n\n（图里的人和宠物照片由 AI 生成）\n\n${['桌宠', '宠物定制', '桌面宠物', ...t.tags(s)].map(x => '#' + x).join(' ')}` }; }
+function words(t, c, alone) {   // alone：只有文字，没有配图
+  const s = animal(c); return { title: t.title(s), body: `${t.body(s)}\n\n想要你家那只？在评论区告诉我它叫什么。\n\n${alone ? '' : '（图里的人和宠物照片由 AI 生成）\n\n'}${['桌宠', '宠物定制', '桌面宠物', ...t.tags(s)].map(x => '#' + x).join(' ')}` }; }
 
 /* ---------- 画图 ---------- */
 let casts = [], cur = null, run = 0, turns = 0, out = null, making = 0; const on = new Set();   // cur = { cast, pics }
@@ -49,9 +50,10 @@ async function fetchCast(cast) {
 }
 async function remove(cast) { casts = casts.filter(c => c !== cast); await keep(); for (const k of ALL) await store.drop(key(cast, k)); if (cur?.cast === cast) { cur = null; making++; $('promoOut').hidden = true; say(''); } draw(); }
 const drop = async (k, pics, cast) => { delete pics[k]; await store.drop(key(cast, k)); };
-async function go(cast, theme) {   // 缺的图画齐，再出视频和海报
+async function go(cast) {   // 缺的图画齐，再出视频和海报
   if (run) return; if (doing.size) return say('“做桌宠”那边还在画，等它画完。', true);
-  const mine = run = ++turns; making++; $('promoOut').hidden = true; $('promoKey').hidden = true; draw();
+  const theme = out && !out.at ? out.theme : null, mine = run = ++turns;   // 刚写过文字，就接着用那个主题
+  making++; $('promoOut').hidden = true; $('promoKey').hidden = true; draw();
   const free = () => { if (run === mine) { run = 0; on.clear(); draw(); } };   // 出片时可以点别的，别把后来的那次停掉
   try {
     const at = cur = await fetchCast(cast), { pics } = at, live = () => cur === at, mark = (k, yes) => { on[yes ? 'add' : 'delete'](k); draw(); }, save = (k, blob) => { store.set(key(cast, k), blob); draw(); };
@@ -61,49 +63,73 @@ async function go(cast, theme) {   // 缺的图画齐，再出视频和海报
       await five.pair(); await five.rest(); if (assemble(at).poses.walk.plain && !cast.again) { cast.again = 1; keep(); const old = pics.body; await drop('body', pics, cast); try { await five.one('body', five.ref('walk')); } catch { pics.body = old; save('body', old.blob); } }
       end();
     }
-    free(); await make(at, theme || next(cast));
+    free(); if (!want.size) return say('画好了。选一下要做什么，再点一下这一对的图。'); await make(at, theme || next(cast), want);
   } catch (e) {
     if (!e.code) console.error(e); $('promoKey').hidden = e.code !== 'invite';
     say(e.code === 'invite' ? WHY.invite : e.code === 'off' ? '画图接口现在连不上，等一会儿刷新页面再试。' : `${e.code === 'refused' ? 'Gemini 没有画这张。' : WHY[e.code] || '出了点问题。'}再点一次“接着画”，画好的不重画。`, true);
   } finally { free(); }
 }
 function assemble({ cast, pics }) { return Sheets.build(Object.fromEntries(KINDS.map(k => [k, pics[k].got])), { kind: cast.kind, pet: cast.name, owner: '主人' }); }
-function next(cast) { const age = t => { const i = casts.flatMap(c => c.used).filter(u => u.id === t.id).map(u => u.at); return Math.max(0, ...i) + (cast.used.some(u => u.id === t.id) ? 1e15 : 0); }; return THEMES.slice().sort((a, b) => age(a) - age(b))[0]; }   // 最久没用过的，这一对用过的排后面
+function next(cast) { const age = t => { const i = [...casts, written].flatMap(c => c.used).filter(u => u.id === t.id).map(u => u.at); return Math.max(0, ...i) + (cast.used.some(u => u.id === t.id) ? 1e15 : 0); }; return THEMES.slice().sort((a, b) => age(a) - age(b))[0]; }   // 最久没用过的，这一对用过的排后面
 
-/* ---------- 出视频、海报和配文 ---------- */
-async function make(at, theme) {
-  const mine = ++making, live = () => mine === making, { cast, pics } = at, box = $('promoOut'), text = words(theme, cast), script = scriptOf(theme, cast), note = el('p', { className: 'say' }), shelf = el('div', { className: 'posters' }), film = el('div', { className: 'film' }, '视频做好会出现在这里');
-  cast.used = [...cast.used.filter(u => u.id !== theme.id), { id: theme.id, at: Date.now() }]; keep(); out = { posters: [], video: null };
-  const all = el('button', { type: 'button', className: 'main big', textContent: '全部下载', disabled: true }), day = new Date().toLocaleDateString('sv'), file = `${day}_${theme.name}`; all.onclick = async () => { all.disabled = true; try { give(await Zip([...(out.video ? [{ name: '视频.mp4', blob: out.video }] : []), ...out.posters.map((blob, i) => ({ name: `海报${i + 1}.png`, blob })), { name: '配文.txt', blob: new Blob(['\ufeff', text.title, '\n\n', text.body]) }]), `小红书_${file}.zip`); } finally { all.disabled = false; } };
-  const copy = (what, v) => { const b = el('button', { type: 'button', textContent: '复制' + what }); b.onclick = () => copyText(b, v); return b; };
-  const choose = el('div', { className: 'row themes' }, ...THEMES.map(t => { const b = el('button', { type: 'button', textContent: t.name }); b.setAttribute('aria-pressed', t === theme); b.onclick = () => make(at, t); return b; }));
-  box.replaceChildren(el('h2', { textContent: `这一期：${theme.name}` }), el('p', { textContent: '换个主题，马上重做一期，不花钱：' }), choose, note, el('div', { className: 'issue' }, film, el('div', { className: 'copy' }, el('h3', { textContent: text.title }), el('p', { textContent: text.body }), el('div', { className: 'row' }, copy('标题', text.title), copy('正文', text.body)))), shelf, all,
-    el('p', { className: 'hint', textContent: '发布时，在“高级选项 → 内容类型声明”里选“笔记含 AI 合成内容”。不选可能会被限流。' })); box.hidden = false; say('');
-  const tell = t => { if (live()) note.textContent = t; }, link = blob => URL.createObjectURL(blob);
+/* ---------- 出海报、视频和文字：只做选中的，同一期以后还能补做别的 ---------- */
+const PARTS = { posters: '海报', video: '视频', words: '宣传文字' }, IDS = Object.keys(PARTS), want = new Set(), names = set => IDS.filter(k => set.has(k)).map(k => PARTS[k]).join('、');   // want：上面选中的
+let written = { kind: 'cat', used: [] };   // 只写文字时不需要画过的人和宠物，只记写过哪些主题
+const press = (b, yes) => { b.setAttribute('aria-pressed', yes); return b; }, plain = (text, f) => { const b = el('button', { type: 'button', textContent: text }); b.onclick = () => f(b); return b; };
+function make(at, theme, parts) {   // at 为空：只写文字
+  making++; const cast = at ? at.cast : written; cast.used = [...cast.used.filter(u => u.id !== theme.id), { id: theme.id, at: Date.now() }]; at ? keep() : store.set('written', written);
+  out = { at, cast, theme, want: new Set(parts), posters: null, video: null, busy: false, note: el('p', { className: 'say' }), film: el('div', { className: 'film' }, '视频做好会出现在这里'), shelf: el('div', { className: 'posters' }), all: el('button', { type: 'button', className: 'main big', textContent: '下载' }) };
+  out.all.onclick = () => download(out); say(''); lay(out); return work(out);
+}
+function lay(o) {
+  const { at, cast, theme } = o, has = k => o.want.has(k), text = words(theme, cast, !at), left = IDS.filter(k => !has(k));
+  const row = el('div', { className: 'row themes' }, ...THEMES.map(t => press(plain(t.name, () => make(at, t, o.want.size ? o.want : want)), t === theme)));
+  const kind = at ? [] : [el('div', { className: 'row themes' }, ...[['dog', '写狗'], ['cat', '写猫']].map(([k, n]) => press(plain(n, () => { written.kind = k; make(null, theme, o.want); }), k === cast.kind)))];
+  const copy = has('words') ? [el('div', { className: 'copy' }, el('h3', { textContent: text.title }), el('p', { textContent: text.body }), el('div', { className: 'row' }, plain('复制标题', b => copyText(b, text.title)), plain('复制正文', b => copyText(b, text.body))))] : [];
+  const extra = !at ? [el('p', { className: 'hint', textContent: '想给这段文字配图或视频：在上面选“海报”或“视频”，会用同一个主题来做。' })]
+    : [...(left.length ? [el('div', { className: 'row again' }, el('span', { textContent: '这一期还可以补做，不花钱：' }), ...left.map(k => plain('做' + PARTS[k], () => { o.want.add(k); lay(o); work(o); })))] : []), ...(has('posters') || has('video') ? [el('p', { className: 'hint', textContent: '发布时，在“高级选项 → 内容类型声明”里选“笔记含 AI 合成内容”。不选可能会被限流。' })] : [])];
+  o.all.hidden = !has('posters') && !has('video');
+  $('promoOut').replaceChildren(el('h2', { textContent: `这一期：${theme.name}` }), el('p', { textContent: at ? `换个主题，${names(o.want)}马上重做，不花钱：` : '换个主题，或者换一种宠物，不花钱：' }), row, ...kind, o.note,
+    ...(has('video') || copy.length ? [el('div', { className: 'issue' + (has('video') && copy.length ? '' : ' single') }, ...(has('video') ? [o.film] : []), ...copy)] : []), ...(has('posters') ? [o.shelf] : []), o.all, ...extra); $('promoOut').hidden = false;
+}
+async function work(o) {   // 缺哪样做哪样，做的时候又点了别的，接着做
+  if (o.busy) return; o.busy = true; const mine = making, live = () => mine === making, tell = t => { if (live()) o.note.textContent = t; }, link = blob => URL.createObjectURL(blob);
   try {
-    tell('正在做海报……'); await new Promise(r => setTimeout(r, 30)); const c = assemble(at); c.photos = { me: pics.photoMe.c, pet: pics.photoPet.c };
-    const posters = await queue(() => { if (!live()) throw oops('stopped'); return Film.posters(c, script, p => tell(`正在做海报 ${Math.round(p * 100)}%`)); }); if (!live()) return;
-    out.posters = posters; shelf.replaceChildren(...posters.map((b, i) => el('img', { src: link(b), alt: `海报 ${i + 1}` })));
-    const video = await queue(() => Film.video(c, 'both', p => tell(`正在做视频 ${Math.round(p * 100)}%`), () => !live(), script)); if (!live()) return;
-    out.video = video; film.replaceChildren(el('video', { src: link(video), controls: true, playsInline: true })); tell('做好了：1 条视频，6 张海报，配文也写好了。'); all.disabled = false;
-  } catch (e) { if (!live() || e.code === 'stopped') return; console.error(e); tell(e.code === 'browser' ? '海报做好了。这个浏览器做不了视频，请用新版 Chrome 或 Edge 打开。' : '没做成，请再点一次上面的主题。'); all.disabled = !out.posters.length; if (!out.video) film.textContent = '视频没有做出来'; }
+    for (let k; k = ['posters', 'video'].find(x => o.want.has(x) && !o[x]);) {
+      o.all.disabled = true; tell(`正在做${PARTS[k]}……`); await new Promise(r => setTimeout(r, 30)); if (!live()) return;
+      try {
+        if (!o.c) { o.c = assemble(o.at); o.c.photos = { me: o.at.pics.photoMe.c, pet: o.at.pics.photoPet.c }; } const script = scriptOf(o.theme, o.cast), report = p => tell(`正在做${PARTS[k]} ${Math.round(p * 100)}%`);
+        const made = await queue(() => { if (!live()) throw oops('stopped'); return k === 'posters' ? Film.posters(o.c, script, report) : Film.video(o.c, 'both', report, () => !live(), script); }); if (!live()) return; o[k] = made;
+        if (k === 'posters') o.shelf.replaceChildren(...made.map((b, i) => el('img', { src: link(b), alt: `海报 ${i + 1}` }))); else o.film.replaceChildren(el('video', { src: link(made), controls: true, playsInline: true }));
+      } catch (e) {   // 没做成的放回“补做”里
+        if (!live() || e.code === 'stopped') return; console.error(e); o.want.delete(k); o.sorry = e.code === 'browser' ? '这个浏览器做不了视频，请用新版 Chrome 或 Edge 打开。' : `${PARTS[k]}没做成，请再点一次。`; lay(o);
+      }
+    }
+    const done = o.want.size ? `${names(o.want)}做好了。` : ''; tell(done + (o.sorry || '')); o.sorry = ''; o.all.disabled = !o.posters && !o.video; if (!o.posters && !o.video) o.all.hidden = true;
+  } finally { o.busy = false; }
+}
+async function download(o) {
+  const name = `小红书_${new Date().toLocaleDateString('sv')}_${o.theme.name}`, text = words(o.theme, o.cast); if (o.want.size === 1 && o.video) return give(o.video, name + '.mp4');
+  o.all.disabled = true; try { give(await Zip([...(o.video ? [{ name: '视频.mp4', blob: o.video }] : []), ...(o.posters || []).map((blob, i) => ({ name: `海报${i + 1}.png`, blob })), ...(o.want.has('words') ? [{ name: '配文.txt', blob: new Blob(['\ufeff', text.title, '\n\n', text.body]) }] : [])]), name + '.zip'); } finally { o.all.disabled = false; }
 }
 
 /* ---------- 画面 ---------- */
 function draw() {
   const part = cur && !full(cur.pics) ? cur.cast : casts.find(c => !c.done), b = $('promoNew'); for (const c of casts) if (cur?.cast === c && full(cur.pics) && !c.done) { c.done = 1; keep(); } else if (cur?.cast === c && !full(cur.pics) && c.done) { delete c.done; keep(); }
-  b.disabled = !!run; b.textContent = run ? '正在画……' : part && !part.done ? '接着画' : '画一对新的，做一期'; b.cast = part && !part.done ? part : null; $('tabMake').disabled = !!run;
-  $('promoCost').textContent = studio.kit.way === 'gem' ? '用的是“程序操作我的 Gemini”，不另外花钱。' : '画一对大约 0.24 美元，画坏重画会多一些。';
+  const only = want.size === 1 && want.has('words'); b.disabled = !!run || !want.size; b.textContent = run ? '正在画……' : !want.size ? '先选要做什么' : only ? '写宣传文字' : part && !part.done ? '接着画' : `画一对新的，做${names(want)}`; b.only = only; b.cast = part && !part.done ? part : null; $('tabMake').disabled = !!run;
+  $('promoCost').textContent = only ? '只写文字，不画图，不花钱。' : studio.kit.way === 'gem' ? '用的是“程序操作我的 Gemini”，不另外花钱。' : '画一对大约 0.24 美元，画坏重画会多一些。';
   const list = casts.filter(c => c.done && c.thumb); $('castBox').hidden = !list.length;
-  $('casts').replaceChildren(...list.map(c => { const use = el('button', { type: 'button', className: 'cast', disabled: !!run }, el('img', { src: c.thumb, alt: `用这一对再做一期` })), x = el('button', { type: 'button', className: 'x', textContent: '×', disabled: !!run }); use.onclick = () => go(c); x.setAttribute('aria-label', '删掉这一对'); x.onclick = () => { if (x.dataset.sure) return remove(c); x.dataset.sure = 1; x.textContent = '删掉？'; setTimeout(() => { delete x.dataset.sure; x.textContent = '×'; }, 4000); }; return el('div', { className: 'castcard' }, use, x); }));
+  $('casts').replaceChildren(...list.map(c => { const use = el('button', { type: 'button', className: 'cast', disabled: !!run }, el('img', { src: c.thumb, alt: `用这一对再做一期` })), x = el('button', { type: 'button', className: 'x', textContent: '×', disabled: !!run }); use.onclick = () => { if (want.size) return go(c); $('wants').scrollIntoView({ behavior: 'smooth', block: 'center' }); say('先在上面选要做什么。', true); }; x.setAttribute('aria-label', '删掉这一对'); x.onclick = () => { if (x.dataset.sure) return remove(c); x.dataset.sure = 1; x.textContent = '删掉？'; setTimeout(() => { delete x.dataset.sure; x.textContent = '×'; }, 4000); }; return el('div', { className: 'castcard' }, use, x); }));
   const box = $('promoSlots'); box.hidden = !cur; if (!cur) return;
   box.replaceChildren(...ALL.map(k => { const p = cur.pics[k], s = el('div', { className: 'slot' + (p ? ' has' : '') + (on.has(k) ? ' doing' : '') }); if (p) { p.small ||= small(p); const r = el('button', { type: 'button', textContent: '重画', disabled: !!run }); r.onclick = async () => { const { cast, pics } = cur; for (const x of [k, ...(AFTER[k] || [])]) await drop(x, pics, cast); delete cast.again; go(cast); }; s.append(el('img', { src: p.small, alt: NAME[k] }), el('b', { textContent: NAME[k] }), r); } else s.append(el('b', { textContent: NAME[k] })); return s; }));
   if (full(cur.pics)) { const c = cur.cast, from = cur.pics.pair; if (c.mark !== from.blob.size) { c.mark = from.blob.size; c.thumb = from.small; keep(); draw(); } }
 }
-$('promoNew').onclick = async () => { let cast = $('promoNew').cast; if (!cast) { if (!studio.kit.auto) return say('画图接口现在连不上，等一会儿刷新页面再试。', true); cast = invent(casts[0]); casts.unshift(cast); while (casts.length > KEEP) await remove(casts.at(-1)); keep(); } go(cast); };
+for (const i of document.querySelectorAll('#wants input')) { i.checked = false; i.onchange = () => { want[i.checked ? 'add' : 'delete'](i.value); if (!run) say(''); draw(); }; }
+$('promoNew').onclick = async () => { if ($('promoNew').only) { if (written.used.length) written.kind = written.kind === 'dog' ? 'cat' : 'dog'; return make(null, next(written), want); }
+  let cast = $('promoNew').cast; if (!cast) { if (!studio.kit.auto) return say('画图接口现在连不上，等一会儿刷新页面再试。', true); cast = invent(casts[0], out && !out.at && out.cast.kind); casts.unshift(cast); while (casts.length > KEEP) await remove(casts.at(-1)); keep(); } go(cast); };
 $('promoKey').onsubmit = e => { e.preventDefault(); const v = $('promoInvite').value.trim(); if (!v) return; studio.kit.code(v); $('promoInvite').value = ''; if (cur) go(cur.cast); };
 const tab = promo => { $('promo').hidden = !promo; $('make').classList.toggle('away', promo); $('privacy').hidden = promo; $('tabPromo').setAttribute('aria-pressed', promo); $('tabMake').setAttribute('aria-pressed', !promo); if (promo) draw(); };
 $('tabMake').onclick = () => tab(false); $('tabPromo').onclick = () => tab(true);
-store.get('casts').then(v => { casts = v || []; draw(); });
+Promise.all([store.get('casts'), store.get('written')]).then(([v, w]) => { casts = v || []; if (w) written = w; draw(); });
 window.promo = { THEMES, scriptOf, words };
 }
