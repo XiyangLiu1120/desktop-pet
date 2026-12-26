@@ -154,7 +154,7 @@ const Film = (() => {
     lay(true); return png(o);
   }
 
-  /* ---------- 宣传：先放两张照片，再变成桌宠。C.photos = { me, pet }；o 是这一期的文案和底色（promo.js） ---------- */
+  /* ---------- 宣传：打字的宠物开场，再放两张照片变成桌宠。C.photos = { me, pet }；o 是这一期的文案和底色（promo.js） ---------- */
   const COLORS = { BLUE, PINK, RED, YELLOW, BLUSH, MINT }, AI = '人物和宠物照片由 AI 生成', AI2 = '照片和解说声音由 AI 生成';
   const trims = new WeakMap(), figure = w => {   // 去掉四周的空白，人和宠物才能一样撑满相纸
     const i = w === 'me' ? C.walker.u || C.walker.g : C.poses.sit.open; if (trims.has(i)) return trims.get(i); const d = i.getContext('2d').getImageData(0, 0, i.width, i.height).data; let a = i.width, b = i.height, c = 0, e = 0;
@@ -170,6 +170,7 @@ const Film = (() => {
   function spark(cx, cy, r, f) { if (f < 0 || f > 18) return; const u = out(f / 18); x.save(); x.lineCap = 'round'; x.lineWidth = 14 * (1 - u) + 2; for (let i = 0; i < 12; i++) { const a = i / 12 * PI * 2; x.strokeStyle = ['#ffc62e', '#fffaf5', '#ff7d5c'][i % 3]; x.beginPath(); x.moveTo(cx + cos(a) * r * mix(.7, 1.05, u), cy + sin(a) * r * mix(.7, 1.05, u)); x.lineTo(cx + cos(a) * r * mix(.8, 1.3, u), cy + sin(a) * r * mix(.8, 1.3, u)); x.stroke(); } x.restore(); }
   const mark = (X, Y, z = 36, t = AI) => { x.save(); x.globalAlpha = .75; font(z); x.fillStyle = INK; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, X, Y); x.restore(); };
   const scene2 = (s, foot) => layer(0, 810, s, 540 - 400 * s, foot - 444 * s);
+  const aloud = l => l.join('，').replace('？，', '？').replace(/([^？])$/, '$1。');
   // 能挑的动作镜头。beats 由 script 分配；say 是解说，跟画面上的大字说同一件事
   const PARTS = {
     eat: { say: '到饭点了，它陪你一起吃。', act: 'eat', pet: 'eat', from: 900, k: 2.2, draw: screen(RED, () => ['到饭点了', '它陪你一起吃'], () => '你吃工作餐，它也开饭') },
@@ -178,26 +179,24 @@ const Film = (() => {
     walk: { say: '坐久了，带它出去遛一圈。', act: 'walk', from: 4200, k: 2.4, draw(f) { park(f); title(['坐久了', '带它出去遛一圈'], f, 122); small('不用离开桌面，也能出门走走', f - 14); } },
     stroke: { say: '走到一半，停下来摸摸头。', act: 'walk', from: 17500, k: 2.4, draw(f) { park(f); title(['走到一半', '停下来摸摸头'], f, 122); small('它会坐好，等你摸完再走', f - 14); } },
     sleep: { say: '你走开一会儿，它就先睡一觉。', act: 'sleep', pet: 'sleep', from: 3000, k: 2.2, dark: 1, draw: screen(NIGHT, () => ['你走开一会儿', '它就先睡一觉'], () => '动一下鼠标，马上醒来', { dark: 1 }) },
-    // 宠物自己上班。type 总是第一个，换它坐到电脑前；o.turn 是这个主题的说法
+    // 宠物自己上班
     ...Object.fromEntries([
-      ['type', 0, 300, YELLOW, ['你去歇会儿', '换它来上班'], '右键点一下，谁来上班随时换'], ['boba', 'boba', 1900, MINT, ['先来口奶茶', '干活才有劲'], '杯子一端，谁也不理'], ['call', 'call', 1300, PINK, ['电话一响', '它比你还忙'], '嗯嗯，好的，马上改'],
+      ['boba', 'boba', 1900, MINT, ['先来口奶茶', '干活才有劲'], '杯子一端，谁也不理'], ['call', 'call', 1300, PINK, ['电话一响', '它比你还忙'], '嗯嗯，好的，马上改'],
       ['lift', 'lift', 1100, BLUE, ['它比你自律', '上班还举铁'], '左一下，右一下'], ['phone', 'phone', 2600, BLUSH, ['老板一走', '它就摸鱼'], '还会抬头看看有没有人来'], ['lunch', 'eat', 1500, RED, ['一到饭点', '它准时开饭'], '先吃饱，再干活'], ['stretch', 'stretch', 300, SKY, ['坐久了', '伸个大懒腰'], '伸完接着干'],
-    ].map(([id, act, from, bg, lines, sub]) => [id, { alone: 1, as: 'pet', lines, ...(act ? { act } : { keys: 1 }), from, k: 2.4, draw(f, n, own) { if (act) solo(bg)(f, n); else monitor(bg, f, 0, () => layer(0, 810, 1.15, 540 - 400 * 1.15, 1424 - 444 * 1.15)); title(own, f, 122); small(sub, f - 12); } }])),
+    ].map(([id, act, from, bg, lines, sub]) => [id, { say: aloud(lines), as: 'pet', act, from, k: 2.4, draw(f, n) { solo(bg)(f, n); title(lines, f, 122); small(sub, f - 12); } }])),
   };
-  const aloud = l => l.join('，').replace('？，', '？').replace(/([^？])$/, '$1。');
-  function script(o) {   // 一共 48 拍，24 秒：照片 6 + 变身 6 + 两个人一起 6 + 5 + 宠物自己上班 4 × 5 + 结尾 5
+  function script(o) {   // 一共 48 拍，24 秒：宠物打字开场 6 + 怎么做 6 + 两个人一起 6 + 5 + 宠物上班 4 × 5 + 结尾 5
     const bg = COLORS[o.color], other = COLORS[o.color2];
     return [
-      { beats: 6, still: 1, k: .2, say: aloud(o.hook), draw(f, n) {
-        ground(bg, 1500); const z = mix(1, 1.04, f / n), drop = (d, who, X, Y, w, t) => { const q = f - d; if (q < 0) return; const u = back(q / 10); polaroid(who, X, mix(Y - 260, Y, u), w, mix(t * 3, t, u)); };
-        x.save(); x.translate(540, 1100); x.scale(z, z); x.translate(-540, -1100); drop(-4, 'me', 330, 980, 520, -.07); drop(16, 'pet', 740, 1160, 520, .06); x.restore(); mark(540, 1590, 36, o.spoken ? AI2 : AI); title(o.hook, f + 7, 122); small(o.sub, f - 24, 54, 560);
+      { beats: 6, as: 'pet', keys: 1, from: 700, k: 2.5, say: aloud(o.hook), draw(f, n) {   // 第一帧就是封面：字和打字的宠物都已经在了
+        ground(bg, 1380); const z = mix(1, 1.05, f / n); x.save(); x.translate(540, 1500); x.scale(z, z); x.translate(-540, -1500); layer(212, 598, 2.4, 540 - 193 * 2.4, 1500 - 444 * 2.4); x.restore(); mark(540, 1620, 36, '含 AI 生成内容'); title(o.hook, f + 30, 122); small(o.sub, f - 20, 54, 545);
       } },
       { beats: 6, still: 1, k: .2, say: '用两张照片，把你们做成桌宠。', draw(f) {
-        ground(other, 1500); const a = ease((f - 16) / 16), b = ease((f - 24) / 16); polaroid('me', 330, 1040, 480, mix(-.07, -.03, a), a, '#fff0c9'); polaroid('pet', 750, 1040, 480, mix(.06, .03, b), b, '#fff0c9'); spark(330, 1040, 420, f - 30); spark(750, 1040, 420, f - 38);
-        const late = f >= 24; title(late ? ['把你们', '做成一对桌宠'] : ['用两张照片', '一张你，一张它'], late ? f - 24 : f + 5, 122); small('发型、眼镜、毛色和花纹，都照着照片画', f - 48);
+        ground(other, 1500); const a = ease((f - 30) / 14), b = ease((f - 37) / 14), fall = d => (1 - back((f - d + 3) / 9)) * -200; polaroid('me', 330, 1040 + fall(0), 480, mix(-.07, -.03, a), a, '#fff0c9'); if (f > 4) polaroid('pet', 750, 1040 + fall(7), 480, mix(.06, .03, b), b, '#fff0c9'); spark(330, 1040, 420, f - 42); spark(750, 1040, 420, f - 49); mark(540, 1590, 36, o.spoken ? AI2 : AI);
+        const late = f >= 36; title(late ? ['把你们', '做成一对桌宠'] : ['用两张照片', '一张你，一张它'], late ? f - 36 : f + 5, 122); small('发型、眼镜、毛色和花纹，都照着照片画', f - 52);
       } },
       { beats: 6, keys: 1, pet: 'tilt', from: 600, k: 2.4, say: aloud(o.live), lead: .55, draw: f => laptop(f, { lines: o.live, sub: '你敲键盘，桌面上的你也跟着敲' }) },
-      ...o.acts.map(a => { const p = PARTS[a], lines = a === 'type' && o.turn || p.lines; return { ...p, beats: 5, ...(lines ? { say: aloud(lines), draw: (f, n) => p.draw(f, n, lines) } : {}) }; }),
+      ...o.acts.map(a => ({ ...PARTS[a], beats: 5 })),
       { beats: 5, keys: 1, pet: 'rest', from: 1500, k: 2.2, say: aloud(o.end), draw(f) { ground(bg, 1380); const b = back(f / 9); x.save(); x.translate(0, (1 - b) * 200); scene2(1.42, 1500); x.restore(); title(o.end, f, 122); small('想要你家那只？评论区告诉我它叫什么', f - 8); } },
     ];
   }
