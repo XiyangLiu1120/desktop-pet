@@ -1,10 +1,10 @@
 name: 打包桌宠软件
 on:
   push:
-    branches: [main]
+    branches: [main, app-next]   # app-next 只测试，不换正式的安装包
     paths: ['desktop/**', 'pet.js', '.github/workflows/app.yml']
   workflow_dispatch:
-concurrency: { group: app, cancel-in-progress: true }
+concurrency: { group: 'app-${{ github.ref }}', cancel-in-progress: true }
 permissions:
   contents: write
 jobs:
@@ -13,49 +13,48 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, name: win, args: --win }
-          - { os: macos-26-intel, name: mac, args: --mac }
+          - { os: windows-latest, name: win, file: desktop-pet-setup.exe }
+          - { os: macos-26-intel, name: mac, file: desktop-pet.dmg }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 40
     env:
       GH_TOKEN: ${{ github.token }}
+      TAURI: npx --yes @tauri-apps/cli@2.13.1
     defaults:
       run: { shell: bash, working-directory: desktop }
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: gh release view app >/dev/null 2>&1 || gh release create app --title "桌宠软件" --notes "自动打包的 Windows 和 Mac 安装包。" || true
+      - uses: actions/cache@v4
+        with: { path: "~/.cargo/registry\ndesktop/target", key: "rust-${{ matrix.name }}-${{ hashFiles('desktop/Cargo.lock') }}" }
       - name: 打包
         run: |
-          set -o pipefail
-          { npm install --no-audit --no-fund && npm run prepare-pet && CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder ${{ matrix.args }} --publish never; } 2>&1 | tee ../log-${{ matrix.name }}.txt
-      - name: 装上并截图（Windows）
+          set -o pipefail; mkdir -p out; cp ../pet.js pet/pet.js
+          { $TAURI icon icon.png -o icons
+          if [ '${{ matrix.name }}' = win ]; then
+            $TAURI build --no-bundle
+            curl -fsSL -o win/webview2.exe 'https://go.microsoft.com/fwlink/p/?LinkId=2124703'
+            powershell -Command "\$s = Get-AuthenticodeSignature win/webview2.exe; \"\$(\$s.Status) \$(\$s.SignerCertificate.Subject)\"; if (\$s.Status -ne 'Valid' -or \$s.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { exit 1 }"
+            command -v makensis || export PATH="$PATH:/c/Program Files (x86)/NSIS"; command -v makensis || choco install nsis -y --no-progress
+            MSYS_NO_PATHCONV=1 makensis -V2 -INPUTCHARSET UTF8 "-DVERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)" "-DOUT=$(cygpath -w "$PWD/out/${{ matrix.file }}")" win/installer.nsi
+          else
+            rustup target add aarch64-apple-darwin x86_64-apple-darwin
+            $TAURI build --target universal-apple-darwin --bundles app,dmg
+            cp target/universal-apple-darwin/release/bundle/dmg/*.dmg out/${{ matrix.file }}
+          fi; ls -la out; } 2>&1 | tee ../log-${{ matrix.name }}.txt
+      - name: 装上检查（Windows）
         if: matrix.name == 'win'
         run: |
-          { ./out/desktop-pet-setup.exe //S; sleep 15; exe=$(find "$LOCALAPPDATA/Programs" -iname 'MyDesktopPet.exe' | head -1); echo "exe: $exe"; taskkill //F //IM MyDesktopPet.exe || true
-          PET_SHOT="$(cygpath -w "$PWD/../shot-win.png")" timeout 60 "$exe" "$(cygpath -w "$PWD/test.deskpet")" || echo "exit $?"
-          cp test.deskpet "$USERPROFILE/Downloads/"; rm -rf "$APPDATA/MyDesktopPet"; PET_SHOT="$(cygpath -w "$PWD/../shot-win-downloads.png")" timeout 60 "$exe" || echo "exit $?"
-          PET_WINDOW=look PET_SHOT="$(cygpath -w "$PWD/../shot-win-look.png")" timeout 60 "$exe" || echo "exit $?"; echo '重开后还记得大小和透明度'; PET_SHOT="$(cygpath -w "$PWD/../shot-win-small.png")" timeout 60 "$exe" || echo "exit $?"; } 2>&1 | tee -a ../log-win.txt
-      - name: 打开并截图（Mac）
+          { gh release download app -p desktop-pet-setup.exe -O ../old-setup.exe && { ../old-setup.exe //S; sleep 20; ls "$LOCALAPPDATA/Programs/my-desktop-pet" | head -5; }
+          ./out/${{ matrix.file }} //S; sleep 5; echo '旧版本应该没有了：'; ls "$LOCALAPPDATA/Programs"; ls -la "$LOCALAPPDATA/Programs/MyDesktopPet" "$USERPROFILE/Desktop"
+          powershell -ExecutionPolicy Bypass -File win/test.ps1 -Root "$(cygpath -w "$PWD/..")"
+          "$LOCALAPPDATA/Programs/MyDesktopPet/uninstall.exe" //S; sleep 5; echo '卸载后：'; ls "$LOCALAPPDATA/Programs" "$USERPROFILE/Desktop"; } 2>&1 | tee -a ../log-win.txt || true
+      - name: 装上检查（Mac）
         if: matrix.name == 'mac'
-        run: |
-          { hdiutil attach out/desktop-pet.dmg -mountpoint /tmp/dmg -nobrowse; cp -R /tmp/dmg/*.app /tmp/; app=$(ls -d /tmp/*.app); codesign --verify --deep --strict --verbose=2 "$app"; lipo -archs "$app/Contents/MacOS/"*
-          # 用 open 启动：从终端直接运行会借到终端自己的权限，测不准
-          go() { local a=$1 shot=$2; shift 2; rm -f /tmp/out.txt; open -n -W --stdout /tmp/out.txt --stderr /tmp/out.txt --env PET_SHOT="$PWD/../$shot" "$@" "$a" --args "$PWD/test.deskpet"; cat /tmp/out.txt; }
-          tap() { for k in a s d f; do osascript -e "tell application \"System Events\" to keystroke \"$k\""; done; }
-          id=io.github.xiyangliu1120.desktoppet; grant() { sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,csreq,indirect_object_identifier) VALUES ('kTCCServiceAccessibility','$id',0,2,3,1,$1,'UNUSED');"; sudo killall tccd || true; }
-          echo '1 没有权限，不在“应用程序”里：说明窗口要先请人放进去'; go "$app" shot-mac-move.png --env PET_WINDOW=allow
-          rm -rf /Applications/MyDesktopPet.app; cp -R "$app" /Applications/; app=/Applications/MyDesktopPet.app
-          echo '2 旧版本留下的失效授权：开关是开的，软件仍收不到，点按钮后应清掉'; echo 'identifier "'$id'" and cdhash H"0000000000000000000000000000000000000000"' > /tmp/r.txt; csreq -r /tmp/r.txt -b /tmp/r.bin; grant "X'$(xxd -p /tmp/r.bin | tr -d '\n')'"
-          go "$app" shot-mac-allow.png --env PET_WINDOW=allow --env PET_CLICK=1 --env PET_WAIT=9000 & p=$!; sleep 8; screencapture -x ../shot-mac-settings.png; wait $p; sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "SELECT client,auth_value,hex(csreq) FROM access WHERE client='$id'"; osascript -e 'quit app "System Settings"' || true
-          echo '3 打开后不用重开：应自动接上并收到 4 个键'; go "$app" shot-mac.png --env PET_WAIT=22000 & p=$!; sleep 7; grant NULL; sleep 6; tap; screencapture -x ../shot-mac-screen.png; wait $p
-          echo '4 权限中途被收回：应停止监听'; go "$app" shot-mac-off.png --env PET_WAIT=16000 & p=$!; sleep 6; tccutil reset Accessibility $id; sleep 4; tap; wait $p
-          echo '5 调大小和透明度，重开后还记得'; go "$app" shot-mac-look.png --env PET_WINDOW=look; go "$app" shot-mac-small.png; } 2>&1 | tee -a ../log-mac.txt || true
+        run: bash mac/test.sh out/${{ matrix.file }} 2>&1 | tee -a ../log-mac.txt || true
       - name: 发布
         if: always()
         working-directory: .
         run: |
-          for f in desktop/out/desktop-pet-setup.exe desktop/out/desktop-pet.dmg; do [ -f "$f" ] && gh release upload app "$f" --clobber; done
-          gh release view app-test >/dev/null 2>&1 || gh release create app-test --prerelease --title "自动测试记录" --notes "截图和日志。" || true
+          f=desktop/out/${{ matrix.file }}; to=app; [ "$GITHUB_REF_NAME" = main ] || to=app-test
+          [ -f "$f" ] && gh release upload $to "$f" --clobber
           for f in log-*.txt shot-*.png; do [ -f "$f" ] && gh release upload app-test "$f" --clobber; done; true

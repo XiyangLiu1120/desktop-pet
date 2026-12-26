@@ -1,3 +1,7 @@
-node_modules/
+target/
+gen/
+icons/
 out/
+node_modules/
 pet/pet.js
+win/*.exe

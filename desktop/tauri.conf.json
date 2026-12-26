@@ -1,0 +1,16 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "MyDesktopPet",
+  "mainBinaryName": "MyDesktopPet",
+  "version": "0.6.0",
+  "identifier": "io.github.xiyangliu1120.desktoppet",
+  "build": { "frontendDist": "pet" },
+  "app": { "windows": [], "macOSPrivateApi": true, "security": { "csp": null } },
+  "bundle": {
+    "active": true,
+    "targets": ["app", "dmg"],
+    "icon": ["icons/icon.icns", "icons/icon.ico", "icons/128x128.png"],
+    "fileAssociations": [{ "ext": ["deskpet"], "name": "桌宠形象", "role": "Viewer" }],
+    "macOS": { "minimumSystemVersion": "12.0", "signingIdentity": "-", "hardenedRuntime": false, "infoPlist": "Info.plist" }
+  }
+}
