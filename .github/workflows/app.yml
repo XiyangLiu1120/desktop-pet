@@ -38,8 +38,11 @@ jobs:
             MSYS_NO_PATHCONV=1 makensis -V2 -INPUTCHARSET UTF8 "-DVERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)" "-DOUT=$(cygpath -w "$PWD/out/${{ matrix.file }}")" win/installer.nsi
           else
             rustup target add aarch64-apple-darwin x86_64-apple-darwin
-            $TAURI build --target universal-apple-darwin --bundles app,dmg
-            cp target/universal-apple-darwin/release/bundle/dmg/*.dmg out/${{ matrix.file }}
+            b=target/universal-apple-darwin/release/bundle; rm -rf $b; t='--target universal-apple-darwin --bundles'; $TAURI build $t app
+            # 带排版的安装盘要靠“访达”摆图标，机器忙时会失败：再试一次，还不行就做个简单的
+            for i in 1 2; do ls $b/dmg/MyDesktopPet*.dmg 2>/dev/null || $TAURI bundle $t dmg || { hdiutil detach -force /Volumes/MyDesktopPet; rm -rf $b/dmg; sleep 10; }; done
+            ls $b/dmg/MyDesktopPet*.dmg || { mkdir -p $b/dmg /tmp/pack; [ -d $b/macos/MyDesktopPet.app ] || $TAURI bundle $t app; cp -R $b/macos/MyDesktopPet.app /tmp/pack/; ln -s /Applications /tmp/pack/; hdiutil create -volname MyDesktopPet -srcfolder /tmp/pack -format UDZO -ov $b/dmg/MyDesktopPet.dmg; }
+            cp $b/dmg/MyDesktopPet*.dmg out/${{ matrix.file }}
           fi; ls -la out; } 2>&1 | tee ../log-${{ matrix.name }}.txt
       - name: 装上检查（Windows）
         if: matrix.name == 'win'
